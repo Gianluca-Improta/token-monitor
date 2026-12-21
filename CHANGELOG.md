@@ -2,6 +2,10 @@
 
 All notable changes to Token Monitor are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.0.1] — 2026-12-21
+
+- Speed test results now persist to `speed-tests.json` in the user state folder and reload on start, so benchmark history survives restarts.
+
 ## [1.0.0] — 2026-12-21
 
 First public release: Token Monitor becomes a complete local llama.cpp control centre, still with zero third-party dependencies.

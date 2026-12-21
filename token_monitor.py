@@ -40,7 +40,7 @@ import collectors as c  # noqa: E402
 import launcher  # noqa: E402
 
 APP_NAME = "Token Monitor"
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.0.1"
 STATIC_DIR = APP_DIR / "static"
 IS_WIN = os.name == "nt"
 IS_MAC = sys.platform == "darwin"
@@ -51,6 +51,35 @@ HISTORY_MAX = 300  # ~5 minutes at one sample per second
 
 def _ts_label():
     return time.strftime("%H:%M:%S")
+
+
+def _state_dir():
+    if IS_WIN and os.environ.get("LOCALAPPDATA"):
+        return Path(os.environ["LOCALAPPDATA"]) / "token-monitor"
+    return Path(os.environ.get("XDG_STATE_HOME") or (Path.home() / ".local" / "state")) / "token-monitor"
+
+
+TESTS_FILE = "speed-tests.json"
+
+
+def _load_speed_tests():
+    try:
+        data = json.loads((_state_dir() / TESTS_FILE).read_text(encoding="utf-8"))
+        return [t for t in data if isinstance(t, dict)][-40:]
+    except Exception:
+        return []
+
+
+def _save_speed_tests(tests):
+    try:
+        d = _state_dir()
+        d.mkdir(parents=True, exist_ok=True)
+        p = d / TESTS_FILE
+        tmp = p.with_suffix(".tmp")
+        tmp.write_text(json.dumps(list(tests)[-40:], ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, p)
+    except Exception:
+        pass
 
 
 def _pid_alive(pid):
@@ -105,7 +134,7 @@ class Monitor:
         self.action_lock = threading.Lock()
         self.cpu = c.CpuSampler()
         self.history = deque(maxlen=HISTORY_MAX)
-        self.tests = deque(maxlen=40)
+        self.tests = deque(_load_speed_tests(), maxlen=40)
         self.last = None
         self.snapshot_time = 0.0
         self._snap_lock = threading.Lock()
@@ -338,6 +367,7 @@ class Monitor:
             "prompt_tok_s": round(float(timings["prompt_per_second"]), 1) if timings.get("prompt_per_second") else None,
         }
         self.tests.append(result)
+        _save_speed_tests(self.tests)
         return result
 
     def load_model(self, model):
