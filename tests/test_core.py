@@ -14,6 +14,7 @@ import advisor  # noqa: E402
 import collectors  # noqa: E402
 import insight  # noqa: E402
 import launcher  # noqa: E402
+import setup as setup_mod  # noqa: E402
 import token_monitor  # noqa: E402
 
 
@@ -85,14 +86,17 @@ class LiveFromSlotsTests(unittest.TestCase):
         self.assertEqual(r["state"], "idle")
         self.assertEqual(r["prompt_total"], 1234)
         self.assertEqual(r["decoded"], 0)
-        busy = [{"id": 0, "is_processing": True, "n_prompt_tokens": 2000,
-                 "n_prompt_tokens_processed": 500, "next_token": [{"n_decoded": 42, "n_remain": 100}]}]
+        busy = [{"id": 0, "is_processing": True, "id_task": 77, "n_prompt_tokens": 2000,
+                 "n_prompt_tokens_processed": 500, "n_prompt_tokens_cache": 1200,
+                 "next_token": [{"n_decoded": 42, "n_remain": 100}]}]
         r = collectors.live_from_slots(busy)
         self.assertEqual(r["processing"], 1)
         self.assertEqual(r["state"], "processing")
         self.assertEqual(r["decoded"], 42)
         self.assertEqual(r["prompt_processed"], 500)
         self.assertEqual(r["prompt_total"], 2000)
+        self.assertEqual(r["prompt_cached"], 1200)
+        self.assertEqual(r["task_id"], 77)
         self.assertEqual(r["total_slots"], 1)
 
     def test_non_list_and_odd_values(self):
@@ -362,6 +366,36 @@ class InsightTests(unittest.TestCase):
         self.assertTrue(svg.rstrip().endswith("</svg>"))
         self.assertNotIn("<script>", svg)
         self.assertIn("&lt;script&gt;", svg)
+
+
+class SetupTests(unittest.TestCase):
+    def test_recommend_size_scales_with_hardware(self):
+        small = setup_mod.recommend_size({"ram": {"total_gb": 8}})
+        big = setup_mod.recommend_size({"gpu": {"available": True, "gpus": [{"mem_total_mb": 24576}]},
+                                        "ram": {"total_gb": 64}})
+        self.assertIn("3B", small["size_hint"])
+        self.assertGreater(big["budget_gb"], small["budget_gb"])
+        self.assertTrue(big["search_url"].startswith("https://huggingface.co/"))
+
+    def test_detect_builds_steps_and_reads_app_config(self):
+        snap = {
+            "up": True, "root_url": "http://127.0.0.1:8080", "models": ["qwen4"],
+            "launcher": {"binary": "C:\\llama\\llama-server.exe"},
+            "gpu": {"available": True, "gpus": [{"mem_total_mb": 16384}]},
+            "ram": {"total_gb": 32},
+        }
+        tmp = tempfile.mkdtemp(prefix="tm-setup-")
+        try:
+            cfg = Path(tmp) / ".config" / "opencode" / "opencode.json"
+            cfg.parent.mkdir(parents=True)
+            cfg.write_text('{"provider":{"local":{"options":{"baseURL":"http://127.0.0.1:8080/v1"}}}}', encoding="utf-8")
+            out = setup_mod.detect(snap, home=tmp)
+            self.assertEqual([s["status"] for s in out["steps"]], ["done", "done", "done", "done"])
+            oc = [a for a in out["apps"] if a["id"] == "opencode"][0]
+            self.assertTrue(oc["found"])
+            self.assertTrue(oc["configured"])
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
 
 
 if __name__ == "__main__":

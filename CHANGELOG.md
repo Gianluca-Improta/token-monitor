@@ -2,6 +2,19 @@
 
 All notable changes to Token Monitor are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] — 2026-12-21
+
+### Added
+- **Efficiency card**: big decode tok/s, prefill speed, prompt cache hit, busy slots, KV cache, a GPU/CPU expert-layer grid and session totals (requests, prompt tokens, reused tokens, generated tokens, average and best tok/s, uptime).
+- **Dashboard layout controls** (top-bar tune button): Simple/Advanced mode, compact/comfortable/large density, contained/wide/full width, and reorder or hide every dashboard card. Saved in the browser.
+- **First-time tour**: seven short steps pointing at the tabs, efficiency and health cards, language picker, Playground and Launcher. Reopen it from Help or the layout panel.
+- **First-run setup card** in the Launcher: detects llama.cpp, GGUF model files, server state, OpenCode and OpenBot, recommends a model size for the hardware, and shows exact install and download commands.
+- `GET /api/setup` for the setup detection.
+
+### Changed
+- Dashboard cards live in one 12-column grid, so they can be reordered without leaving gaps.
+- `/slots` cache counters now feed the prompt cache hit and the session totals.
+
 ## [1.1.0] — 2026-12-21
 
 ### Added

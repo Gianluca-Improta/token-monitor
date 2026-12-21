@@ -500,3 +500,91 @@ select option { background: #0d1628; }
 .chip-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 button.chip { cursor: pointer; font-family: inherit; }
 button.chip:hover { border-color: var(--accent); color: var(--fg); }
+
+/* ---------------- dashboard grid, layout & density ---------------- */
+.dash-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 14px; }
+.dash-grid > .span-3 { grid-column: span 3; }
+.dash-grid > .span-4 { grid-column: span 4; }
+.dash-grid > .span-5 { grid-column: span 5; }
+.dash-grid > .span-6 { grid-column: span 6; }
+.dash-grid > .span-7 { grid-column: span 7; }
+.dash-grid > .span-8 { grid-column: span 8; }
+.dash-grid > .span-9 { grid-column: span 9; }
+.dash-grid > .span-12 { grid-column: span 12; }
+@media (max-width: 1180px) {
+  .dash-grid > .span-3, .dash-grid > .span-4, .dash-grid > .span-5,
+  .dash-grid > .span-6, .dash-grid > .span-7, .dash-grid > .span-8 { grid-column: span 6; }
+}
+@media (max-width: 760px) { .dash-grid > * { grid-column: span 12 !important; } }
+
+body[data-width="contained"] .content { max-width: 1280px; }
+body[data-width="wide"] .content { max-width: 1800px; }
+body[data-width="full"] .content { max-width: none; }
+
+body[data-density="compact"] .card { padding: 12px; }
+body[data-density="compact"] .stat { padding: 12px 13px; }
+body[data-density="compact"] .stat .v { font-size: 22px; }
+body[data-density="compact"] .view-head h1 { font-size: 19px; }
+body[data-density="compact"] .card-h { margin-bottom: 9px; }
+body[data-density="large"] .card { padding: 22px; }
+body[data-density="large"] .stat { padding: 18px; }
+body[data-density="large"] .stat .v { font-size: 31px; }
+body[data-density="large"] .view-head h1 { font-size: 26px; }
+body[data-density="large"] .hint { font-size: 13px; }
+body[data-mode="simple"] [data-advanced] { display: none !important; }
+
+.layout-pop {
+  position: fixed; top: calc(var(--topbar) + 8px); right: 18px; width: 360px; max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 90px); overflow: auto; z-index: 60; background: var(--panel-solid);
+  border: 1px solid var(--line2); border-radius: 14px; box-shadow: 0 24px 70px rgba(0, 0, 0, .55); padding: 15px;
+}
+.layout-pop h4 { margin: 0 0 9px; font-size: 12px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); }
+.layout-row { display: flex; align-items: center; gap: 8px; justify-content: space-between; margin-bottom: 13px; flex-wrap: wrap; }
+.layout-row > span { font-size: 12.5px; font-weight: 600; }
+.layout-card-row { display: flex; align-items: center; gap: 6px; padding: 5px 6px; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 5px; font-size: 12px; }
+.layout-card-row b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.layout-card-row .btn { padding: 3px 6px; }
+.layout-card-row .btn svg { width: 12px; height: 12px; }
+
+/* ---------------- efficiency card ---------------- */
+.eff-hero { display: flex; gap: 22px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 13px; }
+.eff-big { font-size: 50px; font-weight: 800; letter-spacing: -2px; line-height: .95; font-variant-numeric: tabular-nums; }
+.eff-big small { font-size: 15px; font-weight: 650; color: var(--dim); letter-spacing: 0; margin-left: 5px; }
+.eff-side { display: flex; gap: 20px; flex-wrap: wrap; padding-bottom: 4px; }
+.eff-side .n { font-size: 19px; font-weight: 750; font-variant-numeric: tabular-nums; }
+.eff-side .l { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; font-weight: 700; }
+.expert-wrap { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
+.expert-grid { flex: 1; min-width: 160px; display: grid; grid-template-columns: repeat(auto-fill, minmax(9px, 1fr)); gap: 3px; }
+.expert-cell { aspect-ratio: 1; border-radius: 2px; background: rgba(56, 189, 248, .85); }
+.expert-cell.cpu { background: rgba(251, 191, 36, .85); }
+.expert-legend { display: flex; gap: 12px; font-size: 11px; color: var(--dim); flex-wrap: wrap; }
+.expert-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; }
+.eff-totals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.eff-totals .n { font-size: 15px; font-weight: 750; font-variant-numeric: tabular-nums; }
+.eff-totals .l { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; font-weight: 700; }
+@media (max-width: 560px) { .eff-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); } .eff-big { font-size: 38px; } }
+
+/* ---------------- setup card ---------------- */
+.setup-step { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid rgba(29, 43, 71, .55); }
+.setup-step:last-child { border-bottom: 0; }
+.setup-step .dot { margin-top: 3px; }
+.setup-step .t { flex: 1; min-width: 0; }
+.setup-step .t b { font-size: 13px; }
+.setup-step .t .hint { margin-top: 2px; }
+.setup-cmds { display: flex; flex-direction: column; gap: 5px; margin-top: 7px; }
+
+/* ---------------- first-time tour ---------------- */
+.tour-back { position: fixed; inset: 0; background: rgba(2, 5, 12, .62); backdrop-filter: blur(3px); z-index: 90; }
+.tour-card {
+  position: fixed; z-index: 91; right: 22px; bottom: 88px; width: 380px; max-width: calc(100vw - 24px);
+  background: var(--panel-solid); border: 1px solid var(--line2); border-radius: 16px; padding: 18px;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .6);
+}
+.tour-card h3 { margin: 0 0 5px; font-size: 16px; }
+.tour-card p { margin: 0 0 13px; color: var(--dim); font-size: 13px; line-height: 1.55; }
+.tour-card .foot { display: flex; gap: 7px; align-items: center; }
+.tour-card .dots { display: flex; gap: 5px; margin-right: auto; }
+.tour-card .dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--line2); }
+.tour-card .dots i.on { background: var(--accent); }
+.tour-highlight { box-shadow: 0 0 0 3px var(--accent), 0 0 0 7px rgba(56, 189, 248, .25) !important; border-radius: 12px; }
+@media (max-width: 760px) { .tour-card { right: 12px; left: 12px; bottom: 76px; width: auto; } .layout-pop { right: 10px; } }

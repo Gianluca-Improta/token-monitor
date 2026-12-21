@@ -13,10 +13,10 @@ Token Monitor is a local-first control centre for [llama.cpp](https://github.com
 
 | Area | What it does |
 | --- | --- |
-| **Dashboard** | Live tokens/s, prompt speed, decoded tokens and slot state; GPU memory, utilisation, temperature, power and fan; system RAM, CPU, disk, context window, KV cache and model type; charts over time for throughput, GPU, VRAM, RAM/CPU and temperature; hardware-aware tuning score; a stack-health board with a copyable diagnostics block; speed tests with shareable Markdown receipts and SVG cards; JSON report export. |
+| **Dashboard** | Live tokens/s, prompt speed, decoded tokens and slot state; GPU memory, utilisation, temperature, power and fan; system RAM, CPU, disk, context window, KV cache and model type; charts over time for throughput, GPU, VRAM, RAM/CPU and temperature; hardware-aware tuning score; an efficiency card with expert split and session totals; a stack-health board with a copyable diagnostics block; speed tests with shareable Markdown receipts and SVG cards; JSON report export; a layout panel for Simple/Advanced mode, density, width and card order. |
 | **Playground** | Stream replies straight from the loaded model through the dashboard. See first-token latency, tokens/s, token counts and live server state while it writes. Stop a reply mid-stream, ask for a `max_tokens` budget, change temperature or model, keep prompts on a shelf and export the conversation as Markdown or JSON. |
 | **Tune & optimise** | Reads the real GGUF metadata (layers, attention-layer count, expert layout, per-layer tensor sizes) and the VRAM that is actually free right now. Estimates model + KV cache + projector VRAM for any context size and KV type, explains which expert layers fit on the GPU, and suggests ready-made presets: Speed, Everyday, Long context, Maximum window. With a llama.cpp router preset file, one click writes the chosen values to that model's section (timestamped `.bak` backup first) and restarts the router; backups and diffs are shown. |
-| **Launcher** | Finds `llama-server` and your GGUF files, builds and previews the exact command line, suggests context / KV cache / `--n-cpu-moe` / threads for the picked model, supports `mmproj` vision projectors and extra arguments, starts and stops the server, and shows its log. |
+| **Launcher** | A first-run setup card detects llama.cpp, GGUF files, the server, OpenCode and OpenBot, recommends a model size for the hardware and shows exact install/download commands. Then it finds `llama-server` and your GGUF files, builds and previews the exact command line, suggests context / KV cache / `--n-cpu-moe` / threads for the picked model, supports `mmproj` vision projectors and extra arguments, starts and stops the server, and shows its log. |
 | **Models & router** | Advertised models from the server, loaded worker details, detected command-line flags, discovered router preset files and their sections, plus a per-model notebook whose notes stay in the browser. |
 | **Help & guide** | Walkthrough cards plus a collapsible reference: how local models work, VRAM vs RAM, context and KV cache, MoE offload, tuning, what every number means, troubleshooting, router presets, phone/PWA install, privacy and safety. |
 
@@ -90,6 +90,17 @@ Then open `http://<your-computer-LAN-ip>:8090` on the phone (same Wi-Fi). Use th
 
 The top bar has a language picker: English, Simplified Chinese (简体中文), Spanish, Japanese, German, French, Portuguese (Brazil) and Korean. Navigation, headings, buttons and labels are translated; the technical guide body and model replies stay in the language they were written in. To add a language, add a dictionary to `DICTS` in `static/js/i18n.js` (English strings are the keys) and list it in `LANGUAGES`; anything untranslated falls back to English.
 
+## Making it yours
+
+The tune button in the top bar opens the layout panel:
+
+- **Mode** - Simple hides the advanced charts, process and system cards; Advanced shows everything.
+- **Density** - Compact, Comfortable or Large changes card padding and type size.
+- **Width** - Contained, Wide or Full uses the screen you have.
+- **Cards** - move each dashboard card up or down, or hide it.
+
+Everything is stored in the browser (`localStorage`), not on the server. A first visit starts the tour; **Help -> Take the tour** runs it again.
+
 ## The tabs in detail
 
 ### Dashboard
@@ -101,6 +112,8 @@ The top bar has a language picker: English, Simplified Chinese (简体中文), S
 - **Quick speed test**: sends a small deterministic request through the server and records cold/warm tokens/s in a table (saved to disk, so the history survives restarts, and included in the exported report).
 - **Receipt / Card**: turn the latest speed test into a Markdown receipt (copied to the clipboard, ready for an issue or chat) or a 1200×630 SVG card with the model, settings and hardware.
 - **Stack health**: one board that checks the server, loaded model, VRAM headroom, GPU temperature, RAM, disk, power plan, router presets and tuning score, with a **Copy diagnostics** button for support threads.
+- **Efficiency**: large decode tok/s, prefill speed, prompt cache hit, busy slots, KV cache, a GPU/CPU expert-layer grid and session totals (requests, prompt tokens reused, generated tokens, average and best speed, uptime).
+- **Layout panel** (top-bar tune button): Simple/Advanced mode, Compact/Comfortable/Large density, Contained/Wide/Full width, and reorder or hide each card. A seven-step first-time tour can be replayed from Help.
 - **Export report**: downloads a JSON file with the current snapshot, hardware, advisor breakdown, history and test results.
 
 History keeps the last 300 samples (5 minutes at one sample per second, the UI polls every second).
@@ -198,6 +211,7 @@ If the router is running under a service manager or another user, automatic rest
 ```text
 token_monitor.py      entry point, HTTP server, API routes, streaming proxy, Monitor state
 insight.py            stack-health checks and shareable speed-test receipts (Markdown + SVG)
+setup.py              first-run detection: llama.cpp, models, hardware size hint, AI apps
 collectors.py         hardware / llama.cpp / process / GGUF metadata collectors (stdlib + optional psutil)
 advisor.py            INI read/write helpers, VRAM and KV estimates, recommendations, presets
 launcher.py           find llama-server, scan GGUF models, build commands, start/stop
@@ -208,6 +222,7 @@ static/js/i18n.js     language picker and dictionaries (8 languages)
 static/js/charts.js   dependency-free SVG charts, tooltips, ring gauge
 static/js/views.js    Dashboard + Tune renderers
 static/js/views2.js   Playground + Launcher + Models renderers
+static/js/layout.js   density/width/mode controls, card order, first-time tour
 static/js/app.js      routing, polling, chat streaming, actions, PWA boot
 static/sw.js          service worker (app shell cache)
 static/manifest.webmanifest
@@ -221,11 +236,11 @@ No build step. Edit files and reload the browser; the server serves `static/` fr
 
 ```sh
 python -m unittest discover -s tests -v
-python -m py_compile token_monitor.py collectors.py advisor.py launcher.py insight.py
-node --check static/js/app.js   # and core.js, i18n.js, charts.js, views.js, views2.js, sw.js
+python -m py_compile token_monitor.py collectors.py advisor.py launcher.py insight.py setup.py
+node --check static/js/app.js   # and core.js, i18n.js, charts.js, views.js, views2.js, layout.js, sw.js
 ```
 
-The unit tests cover KV/VRAM math, INI editing with backups, flag parsing, launcher command building and validation, stack-health scoring and receipt rendering (including SVG escaping). The browser UI and streaming chat were additionally smoke-tested with Playwright against a mock server and a real `llama-server` running a tiny CPU model. To try the UI without a GPU, point the dashboard at any small CPU `llama-server` instance, for example:
+The unit tests cover KV/VRAM math, INI editing with backups, flag parsing, launcher command building and validation, stack-health scoring, receipt rendering (including SVG escaping), slot cache counters and first-run setup detection. The browser UI and streaming chat were additionally smoke-tested with Playwright against a mock server and a real `llama-server` running a tiny CPU model. To try the UI without a GPU, point the dashboard at any small CPU `llama-server` instance, for example:
 
 ```sh
 llama-server -m tiny-model.gguf --host 127.0.0.1 --port 8092 -c 4096 -ngl 0
@@ -246,6 +261,7 @@ python token_monitor.py --url http://127.0.0.1:8092 --no-browser
 | GET | `/api/help` | Runtime info for the Help page (version, platform, bind address, LAN flag). |
 | GET | `/api/report` | Downloadable JSON report. |
 | GET | `/api/receipt?format=md\|svg&index=0` | Shareable speed-test receipt (Markdown) or social card (SVG); `index` 0 is the latest test. |
+| GET | `/api/setup` | First-run detection: llama.cpp, model files, hardware size hint, OpenCode/OpenBot config. |
 | POST | `/api/chat` | SSE proxy to `/v1/chat/completions`. |
 | POST | `/api/speedtest` | Run a short generation speed test. |
 | POST | `/api/load` / `/api/unload` | Ask a router-mode server to load a model (a one-token request dispatches it) / stop the current router worker and free its VRAM. |

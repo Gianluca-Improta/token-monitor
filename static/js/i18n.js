@@ -229,6 +229,92 @@
     },
   };
 
+  /* Newer UI strings, kept together so a language can be filled in gradually.
+     Anything missing simply falls back to English. */
+  const EXTRA = {
+    "zh-Hans": {
+      "Display": "显示", "Mode": "模式", "Simple": "简洁", "Advanced": "高级", "Density": "密度",
+      "Compact": "紧凑", "Comfortable": "舒适", "Large": "大", "Width": "宽度", "Contained": "适中",
+      "Wide": "宽", "Full": "全宽", "Take the tour": "开始导览", "Skip": "跳过", "Back": "上一步",
+      "Next": "下一步", "Done": "完成", "Efficiency": "效率", "Requests": "请求数",
+      "Prompt tokens": "提示令牌", "Tokens written": "已生成令牌", "Average tok/s": "平均 tok/s",
+      "Best tok/s": "最佳 tok/s", "Session uptime": "本次运行时长", "First-run setup": "首次设置",
+      "Check again": "重新检查", "Install llama.cpp": "安装 llama.cpp",
+      "Model for your hardware": "适合你硬件的模型", "Your AI apps": "你的 AI 应用",
+      "configured": "已配置", "found": "已找到", "not found": "未找到",
+    },
+    "es": {
+      "Display": "Mostrar", "Mode": "Modo", "Simple": "Simple", "Advanced": "Avanzado", "Density": "Densidad",
+      "Compact": "Compacto", "Comfortable": "Cómodo", "Large": "Grande", "Width": "Ancho", "Contained": "Contenido",
+      "Wide": "Amplio", "Full": "Completo", "Take the tour": "Hacer el recorrido", "Skip": "Omitir", "Back": "Atrás",
+      "Next": "Siguiente", "Done": "Hecho", "Efficiency": "Eficiencia", "Requests": "Solicitudes",
+      "Prompt tokens": "Tokens de prompt", "Tokens written": "Tokens escritos", "Average tok/s": "tok/s medio",
+      "Best tok/s": "Mejor tok/s", "Session uptime": "Tiempo de sesión", "First-run setup": "Configuración inicial",
+      "Check again": "Comprobar de nuevo", "Install llama.cpp": "Instalar llama.cpp",
+      "Model for your hardware": "Modelo para tu hardware", "Your AI apps": "Tus apps de IA",
+      "configured": "configurado", "found": "encontrado", "not found": "no encontrado",
+    },
+    "ja": {
+      "Display": "表示", "Mode": "モード", "Simple": "シンプル", "Advanced": "詳細", "Density": "密度",
+      "Compact": "コンパクト", "Comfortable": "標準", "Large": "大きい", "Width": "幅", "Contained": "標準幅",
+      "Wide": "広い", "Full": "全幅", "Take the tour": "ツアーを見る", "Skip": "スキップ", "Back": "戻る",
+      "Next": "次へ", "Done": "完了", "Efficiency": "効率", "Requests": "リクエスト",
+      "Prompt tokens": "プロンプトトークン", "Tokens written": "生成トークン", "Average tok/s": "平均 tok/s",
+      "Best tok/s": "最高 tok/s", "Session uptime": "セッション稼働時間", "First-run setup": "初回セットアップ",
+      "Check again": "再確認", "Install llama.cpp": "llama.cpp をインストール",
+      "Model for your hardware": "あなたのハードウェア向けモデル", "Your AI apps": "あなたの AI アプリ",
+      "configured": "設定済み", "found": "検出", "not found": "未検出",
+    },
+    "de": {
+      "Display": "Anzeige", "Mode": "Modus", "Simple": "Einfach", "Advanced": "Erweitert", "Density": "Dichte",
+      "Compact": "Kompakt", "Comfortable": "Komfortabel", "Large": "Groß", "Width": "Breite", "Contained": "Mittel",
+      "Wide": "Breit", "Full": "Voll", "Take the tour": "Tour starten", "Skip": "Überspringen", "Back": "Zurück",
+      "Next": "Weiter", "Done": "Fertig", "Efficiency": "Effizienz", "Requests": "Anfragen",
+      "Prompt tokens": "Prompt-Token", "Tokens written": "Geschriebene Token", "Average tok/s": "Durchschnitt tok/s",
+      "Best tok/s": "Beste tok/s", "Session uptime": "Sitzungsdauer", "First-run setup": "Erste Einrichtung",
+      "Check again": "Erneut prüfen", "Install llama.cpp": "llama.cpp installieren",
+      "Model for your hardware": "Modell für deine Hardware", "Your AI apps": "Deine KI-Apps",
+      "configured": "konfiguriert", "found": "gefunden", "not found": "nicht gefunden",
+    },
+    "fr": {
+      "Display": "Affichage", "Mode": "Mode", "Simple": "Simple", "Advanced": "Avancé", "Density": "Densité",
+      "Compact": "Compact", "Comfortable": "Confortable", "Large": "Grand", "Width": "Largeur", "Contained": "Moyenne",
+      "Wide": "Large", "Full": "Pleine", "Take the tour": "Lancer la visite", "Skip": "Passer", "Back": "Retour",
+      "Next": "Suivant", "Done": "Terminé", "Efficiency": "Efficacité", "Requests": "Requêtes",
+      "Prompt tokens": "Tokens de prompt", "Tokens written": "Tokens écrits", "Average tok/s": "tok/s moyen",
+      "Best tok/s": "Meilleur tok/s", "Session uptime": "Durée de session", "First-run setup": "Configuration initiale",
+      "Check again": "Vérifier à nouveau", "Install llama.cpp": "Installer llama.cpp",
+      "Model for your hardware": "Modèle pour votre matériel", "Your AI apps": "Vos applis IA",
+      "configured": "configuré", "found": "trouvé", "not found": "non trouvé",
+    },
+    "pt-BR": {
+      "Display": "Exibição", "Mode": "Modo", "Simple": "Simples", "Advanced": "Avançado", "Density": "Densidade",
+      "Compact": "Compacto", "Comfortable": "Confortável", "Large": "Grande", "Width": "Largura", "Contained": "Médio",
+      "Wide": "Largo", "Full": "Total", "Take the tour": "Fazer o tour", "Skip": "Pular", "Back": "Voltar",
+      "Next": "Próximo", "Done": "Concluir", "Efficiency": "Eficiência", "Requests": "Requisições",
+      "Prompt tokens": "Tokens de prompt", "Tokens written": "Tokens escritos", "Average tok/s": "tok/s médio",
+      "Best tok/s": "Melhor tok/s", "Session uptime": "Tempo da sessão", "First-run setup": "Configuração inicial",
+      "Check again": "Verificar de novo", "Install llama.cpp": "Instalar llama.cpp",
+      "Model for your hardware": "Modelo para seu hardware", "Your AI apps": "Seus apps de IA",
+      "configured": "configurado", "found": "encontrado", "not found": "não encontrado",
+    },
+    "ko": {
+      "Display": "표시", "Mode": "모드", "Simple": "간단", "Advanced": "고급", "Density": "밀도",
+      "Compact": "촘촘", "Comfortable": "보통", "Large": "크게", "Width": "너비", "Contained": "중간",
+      "Wide": "넓게", "Full": "전체", "Take the tour": "둘러보기 시작", "Skip": "건너뛰기", "Back": "이전",
+      "Next": "다음", "Done": "완료", "Efficiency": "효율", "Requests": "요청",
+      "Prompt tokens": "프롬프트 토큰", "Tokens written": "생성 토큰", "Average tok/s": "평균 tok/s",
+      "Best tok/s": "최고 tok/s", "Session uptime": "세션 가동 시간", "First-run setup": "첫 실행 설정",
+      "Check again": "다시 확인", "Install llama.cpp": "llama.cpp 설치",
+      "Model for your hardware": "하드웨어에 맞는 모델", "Your AI apps": "내 AI 앱",
+      "configured": "구성됨", "found": "찾음", "not found": "없음",
+    },
+  };
+  Object.keys(EXTRA).forEach((code) => {
+    if (DICTS[code]) Object.assign(DICTS[code], EXTRA[code]);
+    else DICTS[code] = EXTRA[code];
+  });
+
   function normalize(code) {
     const c = String(code || "").toLowerCase();
     if (c.startsWith("zh")) return "zh-Hans";

@@ -55,9 +55,11 @@
         <span class="pill" id="pillServer"><span class="dot"></span><span>Connecting</span></span>
         <span class="pill hide-sm" id="pillModel"><span data-ico="cpu"></span><span>no model</span></span>
         <select id="langSelect" class="lang-select" aria-label="Language"></select>
+        <button class="btn sm icon" id="layoutBtn" data-action="layout-open" title="Layout &amp; display" aria-label="Layout &amp; display"><span data-ico="tune"></span></button>
         <button class="btn sm icon" id="refreshBtn" title="Refresh now" aria-label="Refresh now"><span data-ico="refresh"></span></button>
       </div>
     </header>
+    <div class="layout-pop hidden" id="layoutPanel"></div>
 
     <main class="content">
       <div id="offlineBanner" class="banner hidden"></div>
@@ -75,26 +77,21 @@
             <button class="btn sm" data-action="report"><span data-ico="download"></span>Export report</button>
           </div>
         </div>
-        <div class="grid g-hero">
-          <div class="card" id="liveCard"></div>
-          <div class="card" id="scoreCard"></div>
+        <div class="dash-grid" id="dashGrid">
+          <div class="card span-8" id="liveCard" data-card="liveCard"></div>
+          <div class="card span-4" id="scoreCard" data-card="scoreCard"></div>
+          <div class="stats span-12" id="statTiles" data-card="statTiles"></div>
+          <div class="card span-7" id="efficiencyCard" data-card="efficiencyCard"></div>
+          <div class="card span-5" id="healthCard" data-card="healthCard"></div>
+          <div class="card span-7" id="chartThroughput" data-card="chartThroughput" data-advanced="1"></div>
+          <div class="card span-5" id="chartVram" data-card="chartVram" data-advanced="1"></div>
+          <div class="card span-6" id="chartSystem" data-card="chartSystem" data-advanced="1"></div>
+          <div class="card span-6" id="modelCard" data-card="modelCard"></div>
+          <div class="card span-6" id="adviceCard" data-card="adviceCard"></div>
+          <div class="card span-6" id="procsCard" data-card="procsCard" data-advanced="1"></div>
+          <div class="card span-12" id="testsCard" data-card="testsCard"></div>
+          <div class="card span-12" id="sysCard" data-card="sysCard" data-advanced="1"></div>
         </div>
-        <div class="stats mt" id="statTiles"></div>
-        <div class="card mt" id="healthCard"></div>
-        <div class="grid g-charts mt">
-          <div class="card" id="chartThroughput"></div>
-          <div class="card" id="chartVram"></div>
-        </div>
-        <div class="grid g-charts mt">
-          <div class="card" id="chartSystem"></div>
-          <div class="card" id="modelCard"></div>
-        </div>
-        <div class="grid g-charts mt">
-          <div class="card" id="adviceCard"></div>
-          <div class="card" id="procsCard"></div>
-        </div>
-        <div class="card mt" id="testsCard"></div>
-        <div class="card mt" id="sysCard"></div>
       </section>
 
       <!-- ================= PLAYGROUND ================= -->
@@ -156,6 +153,7 @@
           </div>
         </div>
         <div id="runStatus"></div>
+        <div class="card mt" id="setupCard"></div>
         <div class="grid g2 mt">
           <div class="card" id="runModels"></div>
           <div class="card" id="runForm"></div>
@@ -188,6 +186,9 @@
           <div>
             <h1>Help &amp; guide</h1>
             <p>Plain-language explanations of everything on this dashboard, plus step-by-step guides for running local models on any computer.</p>
+          </div>
+          <div class="actions">
+            <button class="btn sm" data-action="tour-start"><span data-ico="help"></span>Take the tour</button>
           </div>
         </div>
         <div class="grid g2">
@@ -307,6 +308,7 @@ Linux:    brew install llama.cpp  (or download a release)</div></div></div>
 <script src="/js/charts.js" defer></script>
 <script src="/js/views.js" defer></script>
 <script src="/js/views2.js" defer></script>
+<script src="/js/layout.js" defer></script>
 <script src="/js/app.js" defer></script>
 </body>
 </html>

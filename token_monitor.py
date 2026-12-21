@@ -40,9 +40,10 @@ import advisor  # noqa: E402
 import collectors as c  # noqa: E402
 import insight  # noqa: E402
 import launcher  # noqa: E402
+import setup as setup_mod  # noqa: E402
 
 APP_NAME = "Token Monitor"
-APP_VERSION = "1.1.0"
+APP_VERSION = "1.2.0"
 STATIC_DIR = APP_DIR / "static"
 IS_WIN = os.name == "nt"
 IS_MAC = sys.platform == "darwin"
@@ -169,8 +170,12 @@ class Monitor:
         self._stop = threading.Event()
         self._prev_live = None
         self._prev_live_t = None
+        self.totals = {"requests": 0, "prompt": 0, "cached": 0, "decoded": 0,
+                       "decode_seconds": 0.0, "best_tok_s": 0.0, "started": time.time()}
+        self._tot_task = None
         self.live = {"tok_s": 0.0, "prompt_tok_s": 0.0, "state": "idle", "decoded": 0,
-                     "prompt_processed": 0, "prompt_total": 0, "processing": 0, "total_slots": 0}
+                     "prompt_processed": 0, "prompt_total": 0, "prompt_cached": 0,
+                     "processing": 0, "total_slots": 0}
         self.restart_note = None
         self.launched = None
         self._thread = threading.Thread(target=self._loop, name="token-monitor-sampler", daemon=True)
@@ -258,17 +263,29 @@ class Monitor:
                     state = "processing" if prompt_delta > 0 else "busy"
             self._prev_live = raw
             self._prev_live_t = now
+            task = raw.get("task_id")
+            if task is not None and task != self._tot_task:
+                self.totals["requests"] += 1
+                self.totals["prompt"] += raw["prompt_total"]
+                self.totals["cached"] += raw["prompt_cached"]
+                self._tot_task = task
+            if dec_delta > 0 and dt > 0:
+                self.totals["decoded"] += dec_delta
+                self.totals["decode_seconds"] += dt
+                if tok_s > self.totals["best_tok_s"]:
+                    self.totals["best_tok_s"] = round(tok_s, 1)
             self.live = {"tok_s": round(tok_s, 1), "prompt_tok_s": round(prompt_s, 1), "state": state,
                          "decoded": raw["decoded"], "prompt_processed": raw["prompt_processed"],
-                         "prompt_total": raw["prompt_total"], "processing": raw["processing"],
-                         "total_slots": raw["total_slots"]}
+                         "prompt_total": raw["prompt_total"], "prompt_cached": raw["prompt_cached"],
+                         "processing": raw["processing"], "total_slots": raw["total_slots"]}
         else:
             self._prev_live = None
             self._prev_live_t = None
+            self._tot_task = None
             self.live = {"tok_s": 0.0, "prompt_tok_s": 0.0,
                          "state": "idle" if worker is None else "busy", "decoded": 0,
-                         "prompt_processed": 0, "prompt_total": 0, "processing": 0,
-                         "total_slots": 0}
+                         "prompt_processed": 0, "prompt_total": 0, "prompt_cached": 0,
+                         "processing": 0, "total_slots": 0}
 
         adv = advisor.analyze({
             "gpu": gpu, "system": sysinfo, "ram": ram, "disk": disk, "worker": worker,
@@ -305,6 +322,13 @@ class Monitor:
             "worker": worker,
             "worker_flags": flags,
             "live": self.live,
+            "totals": {
+                "requests": self.totals["requests"], "prompt": self.totals["prompt"],
+                "cached": self.totals["cached"], "decoded": self.totals["decoded"],
+                "best_tok_s": self.totals["best_tok_s"],
+                "avg_tok_s": round(self.totals["decoded"] / self.totals["decode_seconds"], 1) if self.totals["decode_seconds"] else 0.0,
+                "uptime_s": int(now - self.totals["started"]),
+            },
             "history": list(self.history),
             "gpu": gpu,
             "system": sysinfo,
@@ -924,6 +948,13 @@ def make_handler(monitor: Monitor):
                     except (ValueError, RuntimeError) as e:
                         return self._error(e, 400)
                     return self._send_bytes(body.encode("utf-8"), ctype)
+                if path == "/api/setup":
+                    snap = dict(monitor.snapshot())
+                    try:
+                        snap["model_files"] = monitor.launcher_scan().get("models") or []
+                    except Exception:
+                        snap["model_files"] = []
+                    return self._json(setup_mod.detect(snap))
                 if path == "/api/launcher/scan":
                     refresh = qs.get("refresh", ["0"])[0] in ("1", "true")
                     return self._json(monitor.launcher_scan(refresh=refresh))

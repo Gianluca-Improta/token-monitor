@@ -80,6 +80,7 @@
     renderLive(s);
     renderScore(s);
     renderStats(s);
+    renderEfficiency(s);
     renderHealth(s);
     TM.renderThroughputChart(s);
     TM.renderGpuChart(s);
@@ -164,6 +165,51 @@
       const m = meta[c.status] || meta.info;
       return '<div class="health-row"><span class="health-dot ' + esc(c.status) + '"></span><div class="health-main"><b>' + esc(t(c.label)) + "</b>" + (c.hint ? '<span class="hint">' + esc(c.hint) + "</span>" : "") + '</div><span class="tag ' + m[0] + '">' + esc(c.value) + "</span></div>";
     }).join("") + "</div>";
+    TM.setHTML(wrap, html);
+  }
+
+  function renderEfficiency(s) {
+    const wrap = TM.el("efficiencyCard");
+    if (!wrap) return;
+    const live = s.live || {}, tot = s.totals || {}, w = s.worker;
+    const cur = (s.advisor || {}).current || {}, meta = (s.advisor || {}).meta || {};
+    const bk = cur.breakdown || {};
+    const cachePct = live.prompt_total ? Math.min(100, ((live.prompt_cached || 0) / live.prompt_total) * 100) : null;
+    const gpuExp = bk.gpu_experts_mb, cpuExp = bk.cpu_experts_mb;
+    const expTotal = (gpuExp || 0) + (cpuExp || 0);
+    let gpuPct = null;
+    if (expTotal) gpuPct = (gpuExp / expTotal) * 100;
+    else if (meta.is_moe && meta.block_count && cur.n_cpu_moe != null) gpuPct = Math.max(0, 100 - (cur.n_cpu_moe / meta.block_count) * 100);
+    const layers = Math.max(0, Math.min(512, Number(meta.block_count) || 0));
+    const cpuLayers = cur.n_cpu_moe != null ? Math.max(0, Math.min(layers, Number(cur.n_cpu_moe) || 0)) : (gpuPct != null && layers ? Math.round(layers * (1 - gpuPct / 100)) : 0);
+    let html = '<div class="card-h"><span class="ico">' + TM.icon("bolt") + '</span><h3>' + esc(t("Efficiency")) + '</h3><div class="r"><span class="pill ' + (live.state === "generating" ? "on" : live.state === "processing" ? "warn" : "info") + '">' + esc(live.state || "idle") + "</span></div></div>";
+    html += '<div class="eff-hero"><div><div class="eff-big">' + num(live.tok_s || 0, 1) + '<small>tok/s</small></div><div class="l" style="font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;font-weight:700">' + esc(t("Decode")) + '</div></div><div class="eff-side">' +
+      '<div><div class="n">' + (live.prompt_tok_s ? num(live.prompt_tok_s, 0) : "–") + '</div><div class="l">' + esc(t("Prefill tok/s")) + '</div></div>' +
+      '<div><div class="n">' + (cachePct != null ? cachePct.toFixed(0) + "%" : "–") + '</div><div class="l">' + esc(t("Cache hit")) + '</div></div>' +
+      '<div><div class="n">' + (live.processing || 0) + "/" + (live.total_slots || 0) + '</div><div class="l">' + esc(t("Slots busy")) + '</div></div>' +
+      '<div><div class="n">' + (bk.kv_mb != null ? TM.fmt.mb(bk.kv_mb) : "–") + '</div><div class="l">' + esc(t("KV cache")) + '</div></div>' +
+      "</div></div>";
+    if (!w) {
+      html += '<div class="hint">' + esc(t("Load a model to see the expert split and session totals.")) + "</div>";
+    } else {
+      html += '<div class="expert-wrap"><div style="flex:1;min-width:170px"><div class="kv-row" style="margin-bottom:6px"><b>' + esc(t("Experts")) + '</b><span class="muted">' + esc(t("GPU vs CPU")) + '</span>' + (gpuPct != null ? '<span style="margin-left:auto">' + (100 - gpuPct).toFixed(0) + "% " + esc(t("on CPU")) + "</span>" : "") + "</div>";
+      if (layers) {
+        html += '<div class="expert-grid">';
+        for (let i = 0; i < layers; i++) html += '<span class="expert-cell' + (i < cpuLayers ? " cpu" : "") + '" title="' + esc(t("layer")) + " " + (i + 1) + '"></span>';
+        html += "</div>";
+      } else html += '<div class="hint">' + esc(t("No expert layout available for this model.")) + "</div>";
+      html += '<div class="expert-legend" style="margin-top:7px"><span><i style="background:#38bdf8"></i>' + esc(t("GPU")) + (layers ? " · " + (layers - cpuLayers) : "") + '</span><span><i style="background:#fbbf24"></i>' + esc(t("CPU / RAM")) + (layers ? " · " + cpuLayers : "") + "</span></div></div></div>";
+      html += '<div class="eff-totals">' +
+        '<div><div class="n">' + TM.fmt.exact(tot.requests || 0) + '</div><div class="l">' + esc(t("Requests")) + '</div></div>' +
+        '<div><div class="n">' + TM.fmt.tok(tot.prompt || 0) + '</div><div class="l">' + esc(t("Prompt tokens")) + '</div></div>' +
+        '<div><div class="n">' + (tot.prompt ? ((tot.cached || 0) / tot.prompt * 100).toFixed(0) + "%" : "–") + '</div><div class="l">' + esc(t("Reused from cache")) + '</div></div>' +
+        '<div><div class="n">' + TM.fmt.tok(tot.decoded || 0) + '</div><div class="l">' + esc(t("Tokens written")) + '</div></div>' +
+        '<div><div class="n">' + num(tot.avg_tok_s || 0, 1) + '</div><div class="l">' + esc(t("Average tok/s")) + '</div></div>' +
+        '<div><div class="n">' + num(tot.best_tok_s || 0, 1) + '</div><div class="l">' + esc(t("Best tok/s")) + '</div></div>' +
+        '<div><div class="n">' + TM.fmt.uptime(tot.uptime_s || 0) + '</div><div class="l">' + esc(t("Session uptime")) + '</div></div>' +
+        '<div><div class="n">' + (live.prompt_total ? Math.min(100, ((live.prompt_processed || 0) / Math.max(1, w.ctx || live.prompt_total)) * 100).toFixed(0) + "%" : "–") + '</div><div class="l">' + esc(t("Context used")) + '</div></div>' +
+        "</div>";
+    }
     TM.setHTML(wrap, html);
   }
 

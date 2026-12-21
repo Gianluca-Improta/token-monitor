@@ -626,6 +626,7 @@
         });
         break;
       case "report": downloadReport(); break;
+      case "setup-refresh": TM.state.setup = null; if (s) TM.renderSetup(s); break;
       case "copy-diagnostics": copyText(diagnosticsText()); break;
       case "receipt-copy":
         withBusy("receipt", async () => {

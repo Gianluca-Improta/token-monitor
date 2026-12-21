@@ -120,12 +120,53 @@
    * LAUNCHER (RUN)
    * ================================================================ */
   TM.renderRun = function (s) {
+    TM.renderSetup(s);
     renderRunStatus(s);
     renderRunModels(s);
     TM.ensureRunForm(s);
     TM.updateRunCmdPreview();
     renderRunLog(s);
     renderRunTarget(s);
+  };
+
+  TM.renderSetup = function (s) {
+    const wrap = TM.el("setupCard");
+    if (!wrap) return;
+    const st = TM.state.setup || (TM.state.setup = { data: null, at: 0, loading: false, error: null });
+    if (!st.data && !st.loading) {
+      st.loading = true; st.error = null;
+      TM.get("/api/setup").then((d) => { st.data = d; st.at = Date.now(); })
+        .catch((e) => { st.error = e.message || String(e); })
+        .finally(() => { st.loading = false; if (TM.state.snap) TM.renderSetup(TM.state.snap); });
+    }
+    let html = '<div class="card-h"><span class="ico">' + TM.icon("rocket") + '</span><h3>' + esc(t("First-run setup")) + '</h3><div class="r"><button class="btn sm" data-action="setup-refresh">' + TM.icon("refresh") + esc(t("Check again")) + "</button></div></div>";
+    if (!st.data) {
+      html += '<div class="hint">' + (st.error ? esc(t("Setup check failed") + ": " + st.error) : esc(t("Checking this machine…"))) + "</div>";
+      TM.setHTML(wrap, html); return;
+    }
+    const d = st.data;
+    html += '<div class="hint" style="margin-bottom:7px">' + esc(t("A checklist for this machine. Nothing is installed or changed automatically: copy a command, or start a server below when llama.cpp is ready.")) + "</div>";
+    const meta = { done: ["green", "check"], todo: ["amber", "alert"], info: ["", "info"] };
+    html += (d.steps || []).map((step) => {
+      const m = meta[step.status] || meta.info;
+      return '<div class="setup-step"><span class="dot ' + (step.status === "done" ? "live" : step.status === "todo" ? "busy" : "") + '"></span><div class="t"><b>' + esc(t(step.label)) + '</b><span class="tag ' + m[0] + '" style="margin-left:7px">' + esc(t(step.status)) + '</span><div class="hint">' + esc(step.detail) + "</div></div></div>";
+    }).join("");
+    const llama = d.llama || {};
+    if (!llama.found) {
+      html += '<div style="margin-top:10px"><b style="font-size:12.5px">' + esc(t("Install llama.cpp")) + '</b><div class="setup-cmds">' +
+        (llama.install || []).map((c) => '<div style="display:flex;gap:6px;align-items:center"><span class="tag">' + esc(c.label) + '</span><span class="mono" style="flex:1;font-size:11px;word-break:break-all">' + esc(c.command) + '</span>' + (c.command.indexOf("http") === 0 ? "" : '<button class="btn sm icon" data-action="copy-text" data-text="' + esc(c.command) + '" title="' + esc(t("Copy")) + '">' + TM.icon("copy") + "</button>") + "</div>").join("") +
+        "</div></div>";
+    }
+    const rec = (d.models || {}).recommended || {};
+    html += '<div style="margin-top:11px;display:flex;gap:10px;flex-wrap:wrap;align-items:baseline"><b style="font-size:12.5px">' + esc(t("Model for your hardware")) + '</b><span class="tag green">' + esc(rec.size_hint || "–") + '</span><span class="hint">' + esc(rec.why || "") + '</span><a href="' + esc(rec.search_url || "https://huggingface.co/models?library=gguf") + '" target="_blank" rel="noopener" style="font-size:12px">' + esc(t("Browse GGUF models")) + '</a></div>';
+    if ((d.models || {}).download_hint) html += '<div class="hint mono" style="margin-top:4px;font-size:11px">' + esc(d.models.download_hint) + '</div>';
+    const apps = d.apps || [];
+    if (apps.length) {
+      html += '<div style="margin-top:11px"><b style="font-size:12.5px">' + esc(t("Your AI apps")) + '</b><div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:5px">' +
+        apps.map((a) => '<span class="chip">' + esc(a.name) + (a.found ? ' <span class="tag ' + (a.configured ? "green" : "amber") + '">' + esc(a.configured ? t("configured") : t("found")) + "</span>" : ' <span class="tag">' + esc(t("not found")) + "</span>") + "</span>").join("") +
+        "</div>" + (apps.some((a) => a.found && !a.configured) ? '<div class="hint" style="margin-top:5px">' + esc(t("To connect an app, add a local OpenAI-compatible provider with base URL http://127.0.0.1:8080/v1 and pick a model from /v1/models.")) + "</div>" : "") + "</div>";
+    }
+    TM.setHTML(wrap, html);
   };
 
   function renderRunStatus(s) {

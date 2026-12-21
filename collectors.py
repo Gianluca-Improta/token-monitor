@@ -681,17 +681,22 @@ def live_from_slots(slots):
         return None
     decoded = 0
     prompt_processed = 0
+    prompt_cached = 0
     processing = 0
     total_prompt = 0
     slot_count = 0
+    task_id = None
     for s in slots:
         if not isinstance(s, dict):
             continue
         slot_count += 1
         if s.get("is_processing"):
             processing += 1
+            if task_id is None and s.get("id_task") is not None:
+                task_id = s.get("id_task")
         total_prompt += int(s.get("n_prompt_tokens") or 0)
         prompt_processed += int(s.get("n_prompt_tokens_processed") or 0)
+        prompt_cached += int(s.get("n_prompt_tokens_cache") or 0)
         nt = s.get("next_token")
         if isinstance(nt, list) and nt:
             decoded += int(nt[0].get("n_decoded") or 0)
@@ -699,7 +704,8 @@ def live_from_slots(slots):
     if processing:
         state = "processing"
     return {"decoded": decoded, "prompt_processed": prompt_processed,
-            "prompt_total": total_prompt, "processing": processing,
+            "prompt_total": total_prompt, "prompt_cached": prompt_cached,
+            "task_id": task_id, "processing": processing,
             "total_slots": slot_count, "state": state}
 
 
