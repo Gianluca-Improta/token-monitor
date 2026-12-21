@@ -2,6 +2,22 @@
 
 All notable changes to Token Monitor are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.3.1] - 2026-12-21
+
+### Security
+- **Access-token cookie is now a random server-side session id** (`tm_session`, HttpOnly, SameSite=Strict, 30 days, capped with oldest-first eviction) instead of the token's SHA-256 digest. A captured cookie can no longer be replayed as the digest or cracked offline, and sessions die with the server process. Bearer / `X-Token` still compare the raw token's digest in constant time.
+- `/api/receipt?format=svg` responses carry a sandboxed `default-src 'none'` Content-Security-Policy plus `Content-Disposition` and `nosniff`.
+- `--write-single` exports now embed the same Content-Security-Policy meta tag the server sends.
+- Sampler and on-demand refresh are serialized, so a concurrent refresh cannot double-append history or spike `tok/s` with a tiny interval.
+
+### Fixed
+- Chart readout survives the 1 s redraw: while a hover or touch tooltip is visible the chart is left untouched, so the pointer-captured area and the 2.6 s touch readout stay alive; the next poll redraws after it closes.
+- First-run tour highlights the bottom navigation on phones (it previously pointed at the hidden desktop sidebar).
+- `/api/status` JSON and gzip bytes are cached per sample instead of re-serialized for every request.
+
+### Changed
+- Version 1.3.1.
+
 ## [1.3.0] — 2026-12-21
 
 ### Added

@@ -11,8 +11,11 @@ import base64
 import gzip
 import hashlib
 import hmac
+import json
 import re
+import secrets
 import threading
+import time
 import urllib.parse
 from pathlib import Path
 
@@ -155,6 +158,87 @@ def wants_gzip(accept_encoding: str | None) -> bool:
 
 def gzip_bytes(data: bytes) -> bytes:
     return gzip.compress(data, compresslevel=5)
+
+
+def status_payload(monitor):
+    """Return (raw_json, gzip_bytes) for the current snapshot, cached per snapshot object."""
+    snap = monitor.snapshot()
+    lock = getattr(monitor, "_status_lock", None)
+
+    def compute():
+        cache = getattr(monitor, "_status_bytes", None)
+        if not cache or cache.get("snap") is not snap:
+            raw = json.dumps(snap, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+            gz = gzip_bytes(raw) if len(raw) > 1200 else b""
+            cache = {"snap": snap, "raw": raw, "gz": gz}
+            try:
+                monitor._status_bytes = cache
+            except Exception:
+                pass
+        return cache["raw"], cache["gz"]
+
+    if lock is not None:
+        with lock:
+            return compute()
+    return compute()
+
+
+SESSION_COOKIE = "tm_session"
+SESSION_TTL = 30 * 24 * 3600
+
+
+class SessionStore:
+    """In-memory browser sessions: random cookie ids that map to an expiry.
+
+    The access token itself is never stored in a cookie; a captured cookie
+    only grants access until it expires or the server process restarts.
+    """
+
+    def __init__(self, ttl=SESSION_TTL, max_sessions=64):
+        self._ttl = ttl
+        self._max = max_sessions
+        self._items = {}
+        self._lock = threading.Lock()
+
+    def create(self):
+        sid = secrets.token_urlsafe(32)
+        now = time.time()
+        with self._lock:
+            self._items = {k: v for k, v in self._items.items() if v > now}
+            while len(self._items) >= self._max:
+                oldest = next(iter(self._items))
+                self._items.pop(oldest, None)
+            self._items[sid] = now + self._ttl
+        return sid
+
+    def valid(self, sid):
+        if not sid:
+            return False
+        now = time.time()
+        with self._lock:
+            expiry = self._items.get(sid)
+            if expiry is None:
+                return False
+            if expiry <= now:
+                self._items.pop(sid, None)
+                return False
+            return True
+
+
+def session_cookie_header(sid: str, ttl: int = SESSION_TTL) -> str:
+    return f"{SESSION_COOKIE}={sid}; Path=/; HttpOnly; SameSite=Strict; Max-Age={int(ttl)}"
+
+
+def with_csp_meta(html: bytes, csp: str) -> bytes:
+    """Insert a Content-Security-Policy meta tag into a standalone HTML document."""
+    escaped = csp.replace("&", "&amp;").replace('"', "&quot;")
+    tag = ('<meta http-equiv="Content-Security-Policy" content="' + escaped + '">').encode("utf-8")
+    marker = b"<head>"
+    idx = html.find(marker)
+    if idx == -1:
+        return html
+    pos = idx + len(marker)
+    return html[:pos] + b"\n" + tag + html[pos:]
 
 
 def origin_allowed(origin: str | None, host_header: str | None, fetch_site: str | None = None) -> bool:

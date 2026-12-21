@@ -65,7 +65,7 @@ python token_monitor.py [--port 8090] [--host 127.0.0.1]
 | `--router-ini` | `TOKEN_MONITOR_ROUTER_INI` | auto-detected | Router preset INI. Detected from the running router's `--models-preset` flag when omitted. |
 | `--models-dir` | `TOKEN_MONITOR_MODEL_DIRS` | common folders | Extra folder to scan for `.gguf` files (repeatable). |
 | `--allow-lan-actions` | `TOKEN_MONITOR_ALLOW_LAN_ACTIONS` | off | Allow other devices to run control actions when bound to the LAN. Chat and read-only views always work. |
-| `--token` | `TOKEN_MONITOR_TOKEN` | off | Require an access token. Open `http://<host>/?token=<value>` once in each browser to set an HttpOnly cookie; scripts can send `Authorization: Bearer <value>`. |
+| `--token` | `TOKEN_MONITOR_TOKEN` | off | Require an access token. Open `http://<host>/?token=<value>` once in each browser to get a random HttpOnly session cookie; scripts can send `Authorization: Bearer <value>`. |
 | `--write-single FILE` | — | — | Write the self-contained single-file HTML app to `FILE` and exit (no server started). |
 | `--no-browser` | — | off | Do not open a browser tab on startup. |
 
@@ -250,7 +250,7 @@ python -m py_compile token_monitor.py webapp.py collectors.py advisor.py launche
 node --check static/js/app.js   # and core.js, i18n.js, charts.js, views.js, views2.js, layout.js, mobile.js, sw.js
 ```
 
-The tests cover KV/VRAM math, INI editing with backups, flag parsing, launcher command building and validation, stack-health scoring, receipt rendering (including SVG escaping), slot cache counters, first-run setup detection, single-file bundling + CSP hash matching, origin/token helpers and live HTTP checks (security headers, gzip, same-origin POST, token cookie/bearer). The browser UI and streaming chat were additionally smoke-tested with Playwright against a mock server and a real `llama-server` running a tiny CPU model. To try the UI without a GPU, point the dashboard at any small CPU `llama-server` instance, for example:
+The tests cover KV/VRAM math, INI editing with backups, flag parsing, launcher command building and validation, stack-health scoring, receipt rendering (including SVG escaping), slot cache counters, first-run setup detection, single-file bundling + CSP hash matching, origin/token helpers (including random session cookies and rejection of digest cookies) and live HTTP checks (security headers, gzip, same-origin POST, token session cookie/bearer, sandboxed SVG receipt, cached status payload). The browser UI and streaming chat were additionally smoke-tested with Playwright against a mock server and a real `llama-server` running a tiny CPU model. To try the UI without a GPU, point the dashboard at any small CPU `llama-server` instance, for example:
 
 ```sh
 llama-server -m tiny-model.gguf --host 127.0.0.1 --port 8092 -c 4096 -ngl 0
@@ -288,7 +288,7 @@ All POST bodies are JSON. Errors come back as `{"error": "..."}` with an appropr
 - Local-only by default; no accounts, no cloud calls, no analytics. The frontend is one self-contained HTML file with no third-party frameworks, CDNs or web fonts.
 - **Strict CSP** on the page: only the inline app script (pinned by SHA-256 hash) may run; `default-src 'none'`, `object-src 'none'`, `frame-ancestors 'none'`, `base-uri 'none'`, `form-action 'none'`. Plus `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, a restrictive `Permissions-Policy` and cross-origin isolation headers (`COOP`/`CORP`).
 - **Request guards**: Host header must be loopback or a private LAN address (DNS-rebinding guard, now IPv6-safe); POSTs from a foreign `Origin`/`Sec-Fetch-Site` are refused; JSON body size is capped at 1 MB and `Content-Length` is validated; static paths are confined to `static/`.
-- **LAN token (optional)**: `--token` / `TOKEN_MONITOR_TOKEN` requires a token on every page/API request. The browser gets an HttpOnly SameSite=Strict cookie after opening `/?token=<value>` once; scripts can send `Authorization: Bearer <value>` or `X-Token`. Tokens are compared as SHA-256 digests in constant time. Off by default.
+- **LAN token (optional)**: `--token` / `TOKEN_MONITOR_TOKEN` requires a token on every page/API request. The browser gets a random server-side session id in an HttpOnly SameSite=Strict cookie after opening `/?token=<value>` once (30 days, capped, oldest evicted, cleared when the server restarts); the token itself never appears in the cookie. Scripts can send `Authorization: Bearer <value>` or `X-Token`. Tokens are compared as SHA-256 digests in constant time. Off by default.
 - The dashboard is a local control surface, not a hardened multi-user service. Only use `--host 0.0.0.0` on a trusted LAN, add `--token` on shared networks, and never expose the port to the internet.
 - The Launcher only starts local executables chosen in the UI and only stops processes it started itself.
 - Tuning only edits whitelisted keys in a router INI after validation, with a backup.

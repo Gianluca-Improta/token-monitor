@@ -129,7 +129,7 @@
 
   /* ------------------------------------------------------------------ tour */
   const STEPS = [
-    { sel: "#sideNav", title: "Six tabs, one control centre",
+    { sel: "#sideNav", selMobile: "#bottomNav", title: "Six tabs, one control centre",
       text: "Dashboard is live telemetry, Playground chats with the model, Tune changes settings safely, Launcher starts servers, Models manages presets, and Help explains everything." },
     { sel: "#dashGrid", title: "Your dashboard, your layout",
       text: "The tune button in the top bar switches Simple/Advanced, changes density, width and zoom, and lets you reorder or hide every card. On a phone, swipe left or right to change tabs." },
@@ -160,7 +160,8 @@
     tourIndex = Math.max(0, Math.min(STEPS.length - 1, i));
     const step = STEPS[tourIndex];
     clearHighlight();
-    const target = document.querySelector(step.sel);
+    const narrow = window.matchMedia && window.matchMedia("(max-width: 960px)").matches;
+    const target = document.querySelector((narrow && step.selMobile) ? step.selMobile : step.sel);
     if (target) {
       const view = target.closest(".view");
       if (view && !view.classList.contains("active")) location.hash = view.id.replace("view-", "");

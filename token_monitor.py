@@ -44,7 +44,7 @@ import setup as setup_mod  # noqa: E402
 import webapp  # noqa: E402
 
 APP_NAME = "Token Monitor"
-APP_VERSION = "1.3.0"
+APP_VERSION = "1.3.1"
 STATIC_DIR = APP_DIR / "static"
 IS_WIN = os.name == "nt"
 IS_MAC = sys.platform == "darwin"
@@ -161,6 +161,7 @@ class Monitor:
         self.root_url = root_url.rstrip("/")
         self.router_ini_override = router_ini
         self.token_digest = webapp.token_digest(token) if token else ""
+        self.sessions = webapp.SessionStore()
         self.extra_model_dirs = list(extra_model_dirs or [])
         self.bind_host = bind_host
         self.allow_lan = bind_host not in ("127.0.0.1", "localhost", "::1")
@@ -172,6 +173,9 @@ class Monitor:
         self.last = None
         self.snapshot_time = 0.0
         self._snap_lock = threading.Lock()
+        self._sample_lock = threading.Lock()
+        self._status_lock = threading.Lock()
+        self._status_bytes = None
         self._first_sample = threading.Event()
         self._stop = threading.Event()
         self._prev_live = None
@@ -194,7 +198,8 @@ class Monitor:
         while not self._stop.is_set():
             t0 = time.time()
             try:
-                snap = self._sample()
+                with self._sample_lock:
+                    snap = self._sample()
                 with self._snap_lock:
                     self.last = snap
                     self.snapshot_time = time.time()
@@ -365,16 +370,17 @@ class Monitor:
 
     def _refresh_now(self):
         """Force a fresh sample (after an action changed the world)."""
-        c.clear_cache()
-        self._prev_live = None
-        self._prev_live_t = None
-        try:
-            snap = self._sample()
-            with self._snap_lock:
-                self.last = snap
-                self.snapshot_time = time.time()
-        except Exception:
-            pass
+        with self._sample_lock:
+            c.clear_cache()
+            self._prev_live = None
+            self._prev_live_t = None
+            try:
+                snap = self._sample()
+                with self._snap_lock:
+                    self.last = snap
+                    self.snapshot_time = time.time()
+            except Exception:
+                pass
 
     def _acquire(self):
         return self.action_lock.acquire(blocking=False)
@@ -865,6 +871,9 @@ _PROCESS_START = time.time()
 # ======================================================================
 # HTTP server
 # ======================================================================
+_SESSION_INIT_LOCK = threading.Lock()
+
+
 def make_handler(monitor: Monitor):
     class Handler(BaseHTTPRequestHandler):
         server_version = f"TokenMonitor/{APP_VERSION}"
@@ -880,8 +889,21 @@ def make_handler(monitor: Monitor):
             return webapp.origin_allowed(self.headers.get("Origin"), self.headers.get("Host"),
                                          self.headers.get("Sec-Fetch-Site"))
 
+        def _sessions(self):
+            store = getattr(monitor, "sessions", None)
+            if store is None:
+                with _SESSION_INIT_LOCK:
+                    store = getattr(monitor, "sessions", None)
+                    if store is None:
+                        store = webapp.SessionStore()
+                        try:
+                            monitor.sessions = store
+                        except Exception:
+                            pass
+            return store
+
         def _authorized(self):
-            """Optional access token: cookie (set by /?token=...), Bearer or X-Token header."""
+            """Optional access token: random session cookie, Bearer or X-Token header."""
             if not monitor.token_digest:
                 return True
             auth = (self.headers.get("Authorization") or "").strip()
@@ -889,8 +911,8 @@ def make_handler(monitor: Monitor):
                 return True
             if webapp.token_matches((self.headers.get("X-Token") or "").strip(), monitor.token_digest):
                 return True
-            cookie = webapp.parse_cookies(self.headers.get("Cookie")).get("tm_token")
-            return webapp.digest_matches(cookie, monitor.token_digest)
+            cookie = webapp.parse_cookies(self.headers.get("Cookie")).get(webapp.SESSION_COOKIE)
+            return self._sessions().valid(cookie)
 
         def _send_bytes(self, body: bytes, ctype="application/json", status=200, extra=None, compress=True):
             headers = webapp.security_headers()
@@ -949,10 +971,10 @@ def make_handler(monitor: Monitor):
             if monitor.token_digest and path in ("/", "/index.html"):
                 supplied = (qs.get("token") or [""])[0]
                 if supplied and webapp.token_matches(supplied, monitor.token_digest):
+                    sid = self._sessions().create()
                     self.send_response(303)
                     self.send_header("Location", "/")
-                    self.send_header("Set-Cookie", "tm_token=" + monitor.token_digest +
-                                     "; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000")
+                    self.send_header("Set-Cookie", webapp.session_cookie_header(sid))
                     self.send_header("Cache-Control", "no-store")
                     self.send_header("Content-Length", "0")
                     for k, v in webapp.security_headers().items():
@@ -992,7 +1014,13 @@ def make_handler(monitor: Monitor):
                 if path == "/favicon.ico":
                     return self._static(os.path.join("icons", "icon-192.png"), "image/png")
                 if path == "/api/status":
-                    return self._json(monitor.snapshot())
+                    raw, gz = webapp.status_payload(monitor)
+                    if gz and webapp.wants_gzip(self.headers.get("Accept-Encoding")):
+                        return self._send_bytes(gz, "application/json", 200,
+                                                {"Content-Encoding": "gzip", "Vary": "Accept-Encoding"},
+                                                compress=False)
+                    return self._send_bytes(raw, "application/json", 200, {"Vary": "Accept-Encoding"},
+                                            compress=False)
                 if path == "/api/report":
                     snap = monitor.snapshot()
                     body = json.dumps({"generated": time.strftime("%Y-%m-%d %H:%M:%S"),
@@ -1005,7 +1033,10 @@ def make_handler(monitor: Monitor):
                         body, ctype = monitor.receipt(qs.get("index", ["0"])[0], fmt)
                     except (ValueError, RuntimeError) as e:
                         return self._error(e, 400)
-                    return self._send_bytes(body.encode("utf-8"), ctype)
+                    extra = {"Content-Disposition": 'inline; filename="token-monitor-receipt.%s"' % ("svg" if fmt == "svg" else "md")}
+                    if ctype.startswith("image/svg+xml"):
+                        extra["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+                    return self._send_bytes(body.encode("utf-8"), ctype, 200, extra)
                 if path == "/api/setup":
                     snap = dict(monitor.snapshot())
                     try:
@@ -1218,9 +1249,10 @@ def main(argv=None):
         return 0
     if args.write_single:
         html, csp, _ = webapp.build_single_html(STATIC_DIR)
+        html = webapp.with_csp_meta(html, csp)
         out = Path(args.write_single).expanduser()
         out.write_bytes(html)
-        print(f"Wrote {out} ({len(html):,} bytes, single file)")
+        print(f"Wrote {out} ({len(html):,} bytes, single file, CSP meta included)")
         return 0
 
     monitor = Monitor(root_url=args.url, router_ini=args.router_ini, extra_model_dirs=args.models_dir,

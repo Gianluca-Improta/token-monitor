@@ -468,6 +468,26 @@ class WebSecurityHelperTests(unittest.TestCase):
         self.assertIn("camera=()", h["Permissions-Policy"])
         self.assertEqual(h["Content-Security-Policy"], "default-src 'none'")
 
+    def test_session_store_expires_and_caps(self):
+        store = webapp.SessionStore(ttl=60, max_sessions=2)
+        a = store.create()
+        b = store.create()
+        self.assertTrue(store.valid(a))
+        self.assertTrue(store.valid(b))
+        c = store.create()
+        self.assertFalse(store.valid(a))  # oldest session evicted
+        self.assertTrue(store.valid(c))
+        self.assertFalse(store.valid(""))
+        self.assertFalse(store.valid("forged-session-id"))
+        short = webapp.SessionStore(ttl=-1)
+        self.assertFalse(short.valid(short.create()))
+
+    def test_single_file_export_gets_csp_meta(self):
+        html, csp, _ = webapp.build_single_html(token_monitor.STATIC_DIR)
+        exported = webapp.with_csp_meta(html, csp)
+        self.assertIn(b'<meta http-equiv="Content-Security-Policy" content="' + csp.encode("utf-8") + b'">', exported)
+        self.assertTrue(exported.startswith(b"<!doctype html>"))
+
     def test_ipv6_host_guard(self):
         self.assertTrue(token_monitor.host_allowed("[::1]:8090", "127.0.0.1", False))
         self.assertFalse(token_monitor.host_allowed("[fd00::1]:8090", "127.0.0.1", False))
@@ -480,8 +500,10 @@ class HttpIntegrationTests(unittest.TestCase):
         import threading
         import types
         from http.server import ThreadingHTTPServer
+        cls.snap = {"ok": True}
         cls.fake = types.SimpleNamespace(bind_host="127.0.0.1", allow_lan=False, lan_actions=False,
-                                         token_digest="", snapshot=lambda: {"ok": True})
+                                         token_digest="", snapshot=lambda: cls.snap,
+                                         sessions=webapp.SessionStore())
         cls.httpd = ThreadingHTTPServer(("127.0.0.1", 0), token_monitor.make_handler(cls.fake))
         cls.httpd.daemon_threads = True
         cls.port = cls.httpd.server_address[1]
@@ -564,6 +586,7 @@ class HttpIntegrationTests(unittest.TestCase):
     def test_token_cookie_and_bearer(self):
         token = "s3cret-token"
         self.fake.token_digest = webapp.token_digest(token)
+        self.fake.sessions = webapp.SessionStore()
         try:
             status, _, _ = self.request("GET", "/")
             self.assertEqual(status, 401)
@@ -573,16 +596,68 @@ class HttpIntegrationTests(unittest.TestCase):
             self.assertEqual(status, 303)
             self.assertEqual(headers["location"], "/")
             cookie = headers["set-cookie"]
+            self.assertIn("tm_session=", cookie)
             self.assertIn("HttpOnly", cookie)
             self.assertIn("SameSite=Strict", cookie)
+            self.assertNotIn(self.fake.token_digest, cookie)
+            sid = cookie.split(";", 1)[0]
+            # a captured token digest is not a valid cookie (no pass-the-hash)
             status, _, _ = self.request("GET", "/", {"Cookie": "tm_token=" + self.fake.token_digest})
+            self.assertEqual(status, 401)
+            status, _, _ = self.request("GET", "/", {"Cookie": "tm_session=" + self.fake.token_digest})
+            self.assertEqual(status, 401)
+            status, _, _ = self.request("GET", "/", {"Cookie": "tm_session=forged"})
+            self.assertEqual(status, 401)
+            status, _, _ = self.request("GET", "/", {"Cookie": sid})
             self.assertEqual(status, 200)
             status, _, _ = self.request("GET", "/api/help", {"Authorization": "Bearer " + token})
+            self.assertEqual(status, 200)
+            status, _, _ = self.request("GET", "/api/help", {"X-Token": token})
             self.assertEqual(status, 200)
             status, _, _ = self.request("GET", "/api/help")
             self.assertEqual(status, 401)
         finally:
             self.fake.token_digest = ""
+
+    def test_status_is_cached_and_gzip(self):
+        import gzip
+        import json
+        raw, _ = webapp.status_payload(self.fake)
+        raw2, _ = webapp.status_payload(self.fake)
+        self.assertIs(raw, raw2)
+        big = {"ok": True, "pad": "x" * 2000}
+        self.fake.snapshot = lambda: big
+        try:
+            status, headers, data = self.request("GET", "/api/status", {"Accept-Encoding": "gzip"})
+            self.assertEqual(status, 200)
+            self.assertEqual(headers.get("content-encoding"), "gzip")
+            plain = gzip.decompress(data)
+            self.assertEqual(json.loads(plain.decode("utf-8")), big)
+            status, _, data2 = self.request("GET", "/api/status")
+            self.assertEqual(status, 200)
+            self.assertEqual(data2, plain)
+            ra, ga = webapp.status_payload(self.fake)
+            rb, gb = webapp.status_payload(self.fake)
+            self.assertIs(ra, rb)
+            self.assertIs(ga, gb)
+        finally:
+            self.fake.snapshot = lambda: self.snap
+            self.fake._status_bytes = None
+
+    def test_receipt_svg_gets_locked_down_csp(self):
+        self.fake.receipt = lambda index, fmt: ("<svg xmlns='http://www.w3.org/2000/svg'></svg>", "image/svg+xml; charset=utf-8")
+        try:
+            status, headers, data = self.request("GET", "/api/receipt?format=svg")
+            self.assertEqual(status, 200)
+            self.assertIn(b"<svg", data)
+            self.assertIn("image/svg+xml", headers["content-type"])
+            csp = headers.get("content-security-policy", "")
+            self.assertIn("default-src 'none'", csp)
+            self.assertIn("sandbox", csp)
+            self.assertEqual(headers.get("x-content-type-options"), "nosniff")
+            self.assertIn('filename="token-monitor-receipt.svg"', headers.get("content-disposition", ""))
+        finally:
+            del self.fake.receipt
 
 
 if __name__ == "__main__":

@@ -20,6 +20,10 @@
    */
   TM.chart = function (container, opts) {
     if (!container) return;
+    // Never rebuild under an active hover or touch readout: the 1 s poll would
+    // destroy the tooltip and the pointer-captured area mid-gesture.
+    const tipNow = container.querySelector(".chart-tip");
+    if (tipNow && tipNow.style.opacity === "1") return;
     opts = opts || {};
     const series = (opts.series || []).filter((s) => s && s.values && s.values.length);
     const labels = opts.labels || (series[0] && series[0].labels) || [];
