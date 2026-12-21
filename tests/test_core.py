@@ -1,0 +1,274 @@
+#!/usr/bin/env python3
+"""Unit tests for Token Monitor core helpers. Run: python -m unittest discover -s tests -v"""
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import advisor  # noqa: E402
+import collectors  # noqa: E402
+import launcher  # noqa: E402
+import token_monitor  # noqa: E402
+
+
+def fake_meta(**over):
+    meta = {
+        "parsed": True, "block_count": 4, "head_count_kv": 4, "key_length": 128, "value_length": 128,
+        "kv_layer_count": 4, "is_moe": True, "layer_expert_bytes": [100 * 1048576] * 4,
+        "gpu_nonexpert_bytes": 200 * 1048576, "native_context": 32768, "arch": "test", "quant": "Q4_K_M",
+    }
+    meta.update(over)
+    return meta
+
+
+class KvMathTests(unittest.TestCase):
+    def test_hybrid_model_uses_kv_layers_only(self):
+        meta = fake_meta(block_count=40, kv_layer_count=10, head_count_kv=2, key_length=128, value_length=128)
+        per = collectors.kv_bytes_per_token(meta, "f16")
+        self.assertEqual(per, 10 * 2 * (128 + 128) * 2.0)
+
+    def test_q4_is_smaller_than_q8(self):
+        meta = fake_meta()
+        q8 = collectors.estimate_kv_bytes(meta, 32768, "q8_0")
+        q4 = collectors.estimate_kv_bytes(meta, 32768, "q4_0")
+        self.assertLess(q4, q8)
+        self.assertEqual(q4, collectors.kv_bytes_per_token(meta, "q4_0") * 32768)
+
+    def test_double_context_doubles_kv(self):
+        meta = fake_meta()
+        a = collectors.estimate_kv_bytes(meta, 65536, "q8_0")
+        b = collectors.estimate_kv_bytes(meta, 131072, "q8_0")
+        self.assertEqual(b, a * 2)
+
+    def test_invalid_meta_returns_none(self):
+        self.assertIsNone(collectors.kv_bytes_per_token(None, "q8_0"))
+        self.assertIsNone(collectors.kv_bytes_per_token({"parsed": True, "block_count": 0}, "q8_0"))
+        self.assertIsNone(collectors.estimate_kv_bytes({"parsed": False}, 1000, "q8_0"))
+
+
+class FlagParsingTests(unittest.TestCase):
+    def test_common_flags_and_aliases(self):
+        cmd = ("llama-server.exe -m C:\\models\\m.gguf --ctx-size 131072 -ctk q8_0 -ctv q4_0 "
+               "--n-cpu-moe 22 -t 8 --port 62433 --parallel 1 --mmproj C:\\x\\mmproj.gguf "
+               "--flash-attn on --metrics --models-preset C:\\llama\\router.ini")
+        f = collectors.parse_flags(cmd)
+        self.assertEqual(f["ctx"], "131072")
+        self.assertEqual(f["cache_k"], "q8_0")
+        self.assertEqual(f["cache_v"], "q4_0")
+        self.assertEqual(f["n_cpu_moe"], "22")
+        self.assertEqual(f["threads"], "8")
+        self.assertEqual(f["port"], "62433")
+        self.assertEqual(f["parallel"], "1")
+        self.assertEqual(f["mmproj"], "C:\\x\\mmproj.gguf")
+        self.assertEqual(f["flash_attn"], "on")
+        self.assertTrue(f["metrics"])
+        self.assertEqual(f["preset"], "C:\\llama\\router.ini")
+
+    def test_equals_form_and_negative_values(self):
+        f = collectors.parse_flags("llama-server --ctx-size=32768 --n-cpu-moe=12 --temp -1")
+        self.assertEqual(f["ctx"], "32768")
+        self.assertEqual(f["n_cpu_moe"], "12")
+
+
+class LiveFromSlotsTests(unittest.TestCase):
+    def test_idle_and_busy(self):
+        idle = [{"id": 0, "is_processing": False, "n_prompt_tokens": 1234,
+                 "n_prompt_tokens_processed": 1234, "next_token": []}]
+        r = collectors.live_from_slots(idle)
+        self.assertEqual(r["processing"], 0)
+        self.assertEqual(r["state"], "idle")
+        self.assertEqual(r["prompt_total"], 1234)
+        self.assertEqual(r["decoded"], 0)
+        busy = [{"id": 0, "is_processing": True, "n_prompt_tokens": 2000,
+                 "n_prompt_tokens_processed": 500, "next_token": [{"n_decoded": 42, "n_remain": 100}]}]
+        r = collectors.live_from_slots(busy)
+        self.assertEqual(r["processing"], 1)
+        self.assertEqual(r["state"], "processing")
+        self.assertEqual(r["decoded"], 42)
+        self.assertEqual(r["prompt_processed"], 500)
+        self.assertEqual(r["prompt_total"], 2000)
+        self.assertEqual(r["total_slots"], 1)
+
+    def test_non_list_and_odd_values(self):
+        self.assertIsNone(collectors.live_from_slots(None))
+        self.assertIsNone(collectors.live_from_slots({"error": "no slots"}))
+        r = collectors.live_from_slots([{"is_processing": False}, "junk"])
+        self.assertEqual(r["total_slots"], 1)
+        self.assertEqual(r["decoded"], 0)
+
+
+class RouterIniTests(unittest.TestCase):
+    SAMPLE = (
+        "# top comment\nversion = 1\n\n[*]\njinja = true\nt = 8\n\n"
+        "[qwen4]\nmodel = C:\\models\\a.gguf\nc = 131072\nctk = q8_0\nctv = q8_0\n"
+        "n-cpu-moe = 22\n; keep this comment\nload-on-startup = true\n\n"
+        "[other]\nc = 8192\n; untouched\n"
+    )
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="tm-test-")
+        self.ini = os.path.join(self.tmp, "router.ini")
+        Path(self.ini).write_text(self.SAMPLE, encoding="utf-8")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_parse_ini_and_merging(self):
+        secs = advisor.parse_ini(self.ini)
+        self.assertEqual(secs["*"]["t"], "8")
+        self.assertEqual(secs["qwen4"]["c"], "131072")
+        merged = advisor.get_preset(self.ini, "qwen4")
+        self.assertEqual(merged["jinja"], "true")
+        self.assertEqual(merged["t"], "8")
+        self.assertEqual(merged["c"], "131072")
+
+    def test_update_ini_backs_up_and_edits_only_section(self):
+        res = advisor.update_ini(self.ini, "qwen4", {"c": 262144, "ctk": "q4_0", "ctv": "q4_0", "n-cpu-moe": 24})
+        self.assertTrue(res["ok"])
+        self.assertTrue(os.path.isfile(res["backup"]))
+        self.assertEqual(Path(res["backup"]).read_text(encoding="utf-8"), self.SAMPLE)
+        secs = advisor.parse_ini(self.ini)
+        self.assertEqual(secs["qwen4"]["c"], "262144")
+        self.assertEqual(secs["qwen4"]["ctk"], "q4_0")
+        self.assertEqual(secs["qwen4"]["ctv"], "q4_0")
+        self.assertEqual(secs["qwen4"]["n-cpu-moe"], "24")
+        self.assertEqual(secs["other"]["c"], "8192")
+        self.assertEqual(secs["*"]["t"], "8")
+        text = Path(self.ini).read_text(encoding="utf-8")
+        self.assertIn("; keep this comment", text)
+        self.assertIn("# top comment", text)
+        # restoring the backup brings the original back
+        shutil.copyfile(res["backup"], self.ini)
+        self.assertEqual(Path(self.ini).read_text(encoding="utf-8"), self.SAMPLE)
+
+    def test_update_ini_inserts_missing_key_and_new_section(self):
+        self.assertNotIn("ctk", advisor.parse_ini(self.ini)["other"])
+        advisor.update_ini(self.ini, "other", {"ctk": "q4_0"})
+        secs = advisor.parse_ini(self.ini)
+        self.assertEqual(secs["other"]["ctk"], "q4_0")
+        self.assertEqual(secs["other"]["c"], "8192")
+        advisor.update_ini(self.ini, "brandnew", {"c": 4096})
+        secs = advisor.parse_ini(self.ini)
+        self.assertEqual(secs["brandnew"]["c"], "4096")
+
+    def test_update_ini_rejects_unknown_key_without_writing(self):
+        with self.assertRaises(ValueError):
+            advisor.update_ini(self.ini, "qwen4", {"model": "C:\\evil.gguf"})
+        self.assertEqual(Path(self.ini).read_text(encoding="utf-8"), self.SAMPLE)
+
+    def test_remove_key(self):
+        res = advisor.remove_key(self.ini, "qwen4", "n-cpu-moe")
+        self.assertTrue(os.path.isfile(res["backup"]))
+        self.assertNotIn("n-cpu-moe", advisor.parse_ini(self.ini)["qwen4"])
+        self.assertIn("n-cpu-moe", advisor.parse_ini(res["backup"])["qwen4"])
+
+    def test_validate_changes(self):
+        ok = token_monitor.Monitor._validate_changes(None, {"c": "65536", "ctk": "Q4_0", "n-cpu-moe": 20}, self.ini, "qwen4")
+        self.assertEqual(ok, {"c": 65536, "ctk": "q4_0", "n-cpu-moe": 20})
+        for bad in ({"c": 10}, {"ctk": "q3_0"}, {"n-cpu-moe": -1}, {"t": 0}, {"model": "x"}, "nope",
+                    {"np": 0}):
+            with self.assertRaises(ValueError):
+                token_monitor.Monitor._validate_changes(None, bad, self.ini, "qwen4")
+
+    def test_estimate_model_vram_shifts_layers(self):
+        meta = fake_meta()
+        before = advisor.estimate_model_vram_mb(meta, 32768, "q8_0", 0, 0)
+        after = advisor.estimate_model_vram_mb(meta, 32768, "q8_0", 2, 0)
+        self.assertGreater(before["total_mb"], after["total_mb"])
+        self.assertEqual(after["gpu_experts_mb"], 200.0)
+        self.assertEqual(after["cpu_experts_mb"], 200.0)
+        self.assertEqual(after["nonexpert_mb"], 200.0)
+        clamped = advisor.estimate_model_vram_mb(meta, 32768, "q8_0", 99, 0)
+        self.assertEqual(clamped["gpu_experts_mb"], 0.0)
+        self.assertIsNone(advisor.estimate_model_vram_mb({"parsed": False}, 1000, "q8_0", 0))
+
+
+class LauncherTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="tm-launch-")
+        self.bin = os.path.join(self.tmp, "llama-server")
+        self.model = os.path.join(self.tmp, "model.gguf")
+        self.mmproj = os.path.join(self.tmp, "mmproj.gguf")
+        for p in (self.bin, self.model, self.mmproj):
+            Path(p).write_bytes(b"x")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_build_command(self):
+        meta = {"parsed": True, "is_moe": True, "block_count": 40}
+        with mock.patch.object(launcher.c, "gguf_info", return_value=meta):
+            args, warnings = launcher.build_command(
+                self.bin, self.model, mmproj=self.mmproj, port=8099, ctx=65536,
+                n_cpu_moe=99, threads=8, kv="Q4_0", alias="demo", extra_args="--reasoning-budget 0")
+        self.assertEqual(args[0], self.bin)
+        self.assertIn("--host", args)
+        self.assertEqual(args[args.index("--host") + 1], "127.0.0.1")
+        self.assertEqual(args[args.index("--port") + 1], "8099")
+        self.assertEqual(args[args.index("--ctx-size") + 1], "65536")
+        self.assertEqual(args[args.index("--cache-type-k") + 1], "q4_0")
+        self.assertEqual(args[args.index("--cache-type-v") + 1], "q4_0")
+        self.assertEqual(args[args.index("--n-cpu-moe") + 1], "40")
+        self.assertEqual(args[args.index("--alias") + 1], "demo")
+        self.assertEqual(args[args.index("--mmproj") + 1], self.mmproj)
+        self.assertEqual(args[-2:], ["--reasoning-budget", "0"])
+        self.assertIn("--metrics", args)
+        self.assertIn("--jinja", args)
+        self.assertEqual(warnings, [])
+
+    def test_dense_model_drops_ncpu_moe_with_warning(self):
+        meta = {"parsed": True, "is_moe": False, "block_count": 32}
+        with mock.patch.object(launcher.c, "gguf_info", return_value=meta):
+            args, warnings = launcher.build_command(self.bin, self.model, n_cpu_moe=10, kv="q8_0")
+        self.assertNotIn("--n-cpu-moe", args)
+        self.assertTrue(any("Dense model" in w for w in warnings))
+
+    def test_build_command_validation(self):
+        with self.assertRaises(ValueError):
+            launcher.build_command("", self.model)
+        with self.assertRaises(ValueError):
+            launcher.build_command(self.bin, os.path.join(self.tmp, "missing.gguf"))
+        with self.assertRaises(ValueError):
+            launcher.build_command(self.bin, os.path.join(self.tmp, "notmodel.bin"))
+        with self.assertRaises(ValueError):
+            launcher.build_command(self.bin, self.model, port=0)
+        with self.assertRaises(ValueError):
+            launcher.build_command(self.bin, self.model, ctx=10)
+        with self.assertRaises(ValueError):
+            launcher.build_command(self.bin, self.model, kv="q2_nope")
+        with self.assertRaises(ValueError):
+            launcher.build_command(self.bin, self.model, mmproj=os.path.join(self.tmp, "no.gguf"))
+
+    def test_suggested_defaults_fit_budget(self):
+        layers = [50 * 1048576] * 10  # 50 MB per layer, 40 layers in total below
+        meta = fake_meta(block_count=10, layer_expert_bytes=layers, gpu_nonexpert_bytes=300 * 1048576,
+                         kv_layer_count=10, head_count_kv=2, key_length=64, value_length=64)
+        gpu = {"gpus": [{"mem_total_mb": 8192}]}
+        sug = launcher.suggested_defaults(meta, gpu)
+        self.assertEqual(sug["ctx"], 32768)
+        self.assertGreaterEqual(sug["n_cpu_moe"], 0)
+        self.assertLessEqual(sug["n_cpu_moe"], 10)
+        est = launcher._estimate(meta, sug["ctx"], sug["kv"], sug["n_cpu_moe"])
+        self.assertLessEqual(est, 8192 - 1200 + 1)
+        dense = launcher.suggested_defaults(fake_meta(is_moe=False), gpu)
+        self.assertEqual(dense["kv"], "q8_0")
+        self.assertIsNone(dense["n_cpu_moe"])
+
+
+class MiscTests(unittest.TestCase):
+    def test_pretty_command(self):
+        self.assertEqual(token_monitor._pretty_command(["llama-server", "-m", "C:\\a b\\m.gguf", "-c", "4096"]),
+                         'llama-server -m "C:\\a b\\m.gguf" -c 4096')
+
+    def test_label(self):
+        self.assertTrue(advisor._label(100))
+        self.assertTrue(advisor._label(0))
+
+
+if __name__ == "__main__":
+    unittest.main()

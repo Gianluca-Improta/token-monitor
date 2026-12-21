@@ -1,0 +1,34 @@
+# Changelog
+
+All notable changes to Token Monitor are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
+
+## [1.0.0] — 2026-12-21
+
+First public release: Token Monitor becomes a complete local llama.cpp control centre, still with zero third-party dependencies.
+
+### Added
+
+- **Dashboard over time** — SVG throughput chart (generation / prompt / both), GPU chart (VRAM / load / temperature) and system chart (RAM / CPU), with hover/tap/keyboard readouts; 300-sample in-memory history.
+- **Tune & optimise** — advisor that reads real GGUF metadata (attention-layer count, KV dimensions, per-layer expert tensors) and free VRAM to estimate memory break-downs and recommend presets (Speed, Everyday, Long context, Maximum window). Router preset apply with validation, timestamped backup, diff and automatic restart of only the router and its own worker.
+- **Playground** — streaming chat proxy to llama.cpp with live first-token latency, tokens/s, token count, stop button, model/max-token/temperature controls and side-panel server state.
+- **Launcher** — finds `llama-server` and `.gguf` models, hardware-aware suggestions, live command preview, mmproj support, start/stop and log viewer.
+- **Models & router** — advertised models, loaded worker details and router preset sections.
+- **Help & guide** — walkthrough cards, collapsible explainers (tok/s, VRAM vs RAM, charts, scoring, tuning, phone PWA), troubleshooting and keyboard shortcuts (`g`+`1..6`, `r`, `s`).
+- **PWA + mobile** — responsive single-page vanilla-JS app with desktop sidebar, mobile bottom navigation, web manifest, icons and a network-first service worker that caches only the app shell (never `/api/*`).
+- **Hardware telemetry** — NVIDIA via `nvidia-smi` (VRAM, utilisation, temperature, power, fan), CPU/RAM/disk on all platforms, graceful degradation on other GPUs.
+- **Exports** — JSON report download with snapshot, hardware, advisor breakdown, tests and history.
+
+### Changed
+
+- Entry point is now `token_monitor.py` (the old single-file `token-monitor.py` was removed).
+- `start-token-monitor.cmd` launches `token_monitor.py`; new `start-token-monitor.sh` for macOS/Linux.
+- New targets can only be set to a reachable local llama.cpp URL; an unreachable URL leaves the current target untouched.
+- Restarting the router from Tune only stops that router and its worker(s), never other `llama-server` instances.
+
+### Fixed
+
+- A standalone single-model server no longer borrows the worker of a router running elsewhere on the machine.
+- Slot parsing tolerates malformed slot entries.
+- Chart, gauge and icon SVGs stay at their intended size across all views.
+- Streaming chat shows when the model is busy with another request, and stopping a reply is clean.
+- Launcher defaults threads from physical cores (capped at 8) and stops overriding once edited.

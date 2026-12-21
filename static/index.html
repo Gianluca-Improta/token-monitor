@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070b14">
+<meta name="description" content="Token Monitor: live telemetry, charts over time, tuning advisor, playground and launcher for local llama.cpp models.">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Token Monitor">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="stylesheet" href="/css/app.css">
+<title>Token Monitor · llama.cpp control centre</title>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <img src="/icons/icon-192.png" alt="">
+      <div><b>Token Monitor</b><span>llama.cpp control centre</span></div>
+    </div>
+    <nav class="nav" id="sideNav">
+      <a href="#overview" data-view="overview"><span data-ico="dash"></span>Dashboard</a>
+      <a href="#chat" data-view="chat"><span data-ico="chat"></span>Playground</a>
+      <a href="#tune" data-view="tune"><span data-ico="tune"></span>Tune &amp; optimise</a>
+      <a href="#run" data-view="run"><span data-ico="play"></span>Launcher</a>
+      <a href="#models" data-view="models"><span data-ico="box"></span>Models &amp; router</a>
+      <div class="nav-sep"></div>
+      <a href="#help" data-view="help"><span data-ico="help"></span>Help &amp; guide</a>
+    </nav>
+    <div class="side-foot">
+      <div class="side-target">
+        <b>llama.cpp target</b>
+        <span id="sideTarget">connecting…</span>
+      </div>
+      <button class="btn sm install-btn hidden" id="installBtn"><span data-ico="download"></span>Install app</button>
+      <div id="sideVersion">Token Monitor</div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="mobile-brand">
+        <img src="/icons/icon-192.png" alt="">
+      </div>
+      <div>
+        <div class="title" id="topTitle">Dashboard</div>
+        <div class="sub" id="topSub">live telemetry</div>
+      </div>
+      <div class="spacer"></div>
+      <div class="top-status">
+        <span class="pill" id="pillServer"><span class="dot"></span><span>Connecting</span></span>
+        <span class="pill hide-sm" id="pillModel"><span data-ico="cpu"></span><span>no model</span></span>
+        <button class="btn sm icon" id="refreshBtn" title="Refresh now" aria-label="Refresh now"><span data-ico="refresh"></span></button>
+      </div>
+    </header>
+
+    <main class="content">
+      <div id="offlineBanner" class="banner hidden"></div>
+      <div id="restartBanner" class="banner hidden"></div>
+
+      <!-- ================= DASHBOARD ================= -->
+      <section class="view active" id="view-overview">
+        <div class="view-head">
+          <div>
+            <h1>Dashboard</h1>
+            <p>Everything happening inside llama.cpp right now: live tokens per second, GPU, memory and the model that is loaded.</p>
+          </div>
+          <div class="actions">
+            <button class="btn sm" data-action="quick-test" id="quickTestBtn"><span data-ico="bolt"></span>Quick speed test</button>
+            <button class="btn sm" data-action="report"><span data-ico="download"></span>Export report</button>
+          </div>
+        </div>
+        <div class="grid g-hero">
+          <div class="card" id="liveCard"></div>
+          <div class="card" id="scoreCard"></div>
+        </div>
+        <div class="stats mt" id="statTiles"></div>
+        <div class="grid g-charts mt">
+          <div class="card" id="chartThroughput"></div>
+          <div class="card" id="chartVram"></div>
+        </div>
+        <div class="grid g-charts mt">
+          <div class="card" id="chartSystem"></div>
+          <div class="card" id="modelCard"></div>
+        </div>
+        <div class="grid g-charts mt">
+          <div class="card" id="adviceCard"></div>
+          <div class="card" id="procsCard"></div>
+        </div>
+        <div class="card mt" id="testsCard"></div>
+        <div class="card mt" id="sysCard"></div>
+      </section>
+
+      <!-- ================= PLAYGROUND ================= -->
+      <section class="view" id="view-chat">
+        <div class="view-head">
+          <div>
+            <h1>Playground</h1>
+            <p>Chat with the loaded model through the dashboard. Tokens stream straight from llama.cpp, so you can watch the real speed as it writes.</p>
+          </div>
+          <div class="actions">
+            <button class="btn sm" data-action="chat-clear"><span data-ico="trash"></span>New chat</button>
+          </div>
+        </div>
+        <div class="chat-shell">
+          <div class="card chat-card">
+            <div class="chat-stream-bar" id="chatStats">
+              <span>Ready when you are.</span>
+            </div>
+            <div class="chat-log" id="chatLog"></div>
+            <div class="chat-compose">
+              <textarea id="chatInput" rows="1" placeholder="Ask the model something…  (Enter to send, Shift+Enter for a new line)"></textarea>
+              <button class="btn primary" id="chatSend" data-action="chat-send"><span data-ico="send"></span>Send</button>
+              <button class="btn danger hidden" id="chatStop" data-action="chat-stop"><span data-ico="stop"></span>Stop</button>
+            </div>
+          </div>
+          <aside class="card chat-side" id="chatSide"></aside>
+        </div>
+      </section>
+
+      <!-- ================= TUNE ================= -->
+      <section class="view" id="view-tune">
+        <div class="view-head">
+          <div>
+            <h1>Tune &amp; optimise</h1>
+            <p>Hardware-aware advice for your loaded model. Estimates come from the real GGUF layout and the VRAM that is actually free right now.</p>
+          </div>
+          <div class="actions">
+            <button class="btn sm" data-action="refresh"><span data-ico="refresh"></span>Re-analyse</button>
+          </div>
+        </div>
+        <div id="tuneTop"></div>
+        <div class="card mt" id="tuneRecs"></div>
+        <div class="mt" id="tunePresets"></div>
+        <div class="card mt" id="tuneCustom"></div>
+        <div class="card mt" id="tuneFacts"></div>
+      </section>
+
+      <!-- ================= LAUNCHER ================= -->
+      <section class="view" id="view-run">
+        <div class="view-head">
+          <div>
+            <h1>Launcher</h1>
+            <p>Start a llama.cpp server without touching a terminal: pick a model, let Token Monitor suggest safe settings, press start. Works for a single server next to a router too.</p>
+          </div>
+          <div class="actions">
+            <button class="btn sm" data-action="rescan"><span data-ico="refresh"></span>Rescan models</button>
+          </div>
+        </div>
+        <div id="runStatus"></div>
+        <div class="grid g2 mt">
+          <div class="card" id="runModels"></div>
+          <div class="card" id="runForm"></div>
+        </div>
+        <div class="card mt" id="runLog"></div>
+        <div class="card mt" id="runTarget"></div>
+      </section>
+
+      <!-- ================= MODELS ================= -->
+      <section class="view" id="view-models">
+        <div class="view-head">
+          <div>
+            <h1>Models &amp; router</h1>
+            <p>Models advertised by llama.cpp and the presets of your router INI file. Load or unload them and see every llama-server process at a glance.</p>
+          </div>
+          <div class="actions">
+            <button class="btn sm" data-action="unload"><span data-ico="eject"></span>Unload model</button>
+            <button class="btn sm" data-action="rescan"><span data-ico="refresh"></span>Rescan</button>
+          </div>
+        </div>
+        <div class="card" id="modelsAdvertised"></div>
+        <div class="mt" id="modelsRouter"></div>
+        <div class="card mt" id="modelsProcs"></div>
+      </section>
+
+      <!-- ================= HELP ================= -->
+      <section class="view" id="view-help">
+        <div class="view-head">
+          <div>
+            <h1>Help &amp; guide</h1>
+            <p>Plain-language explanations of everything on this dashboard, plus step-by-step guides for running local models on any computer.</p>
+          </div>
+        </div>
+        <div class="grid g2">
+          <div>
+            <div class="card">
+              <div class="card-h"><span class="ico" data-ico="play"></span><h3>Run a model in 3 steps</h3></div>
+              <div class="step"><div class="n">1</div><div class="t"><b>Install llama.cpp</b>Download a release for your OS from <a href="https://github.com/ggml-org/llama.cpp/releases" target="_blank" rel="noopener">github.com/ggml-org/llama.cpp/releases</a>, or install it with a package manager:<div class="code mt">Windows:  winget install ggml.llamacpp
+macOS:    brew install llama.cpp
+Linux:    brew install llama.cpp  (or download a release)</div></div></div>
+              <div class="step"><div class="n">2</div><div class="t"><b>Get a GGUF model</b>Download any <b>.gguf</b> file from Hugging Face (search for “GGUF”). A good rule: pick a file a little smaller than your GPU memory + free RAM. Vision models also need their <b>mmproj</b> file.<div class="code mt">huggingface-cli download &lt;repo&gt; --include "*Q4_K_M*.gguf"</div></div></div>
+              <div class="step"><div class="n">3</div><div class="t"><b>Open the Launcher tab</b>Token Monitor finds <b>llama-server</b> and your models, suggests context, KV cache and expert-offload settings for your hardware, and starts the server for you. Then chat in the Playground.</div></div>
+              <p class="hint">Tiny command line version of what the Launcher runs:<br><span class="mono">llama-server -m model.gguf --host 127.0.0.1 --port 8080 -c 32768 --flash-attn on --cache-type-k q8_0 --cache-type-v q8_0 --jinja</span></p>
+            </div>
+            <div class="card mt">
+              <div class="card-h"><span class="ico" data-ico="help"></span><h3>Understanding the numbers</h3></div>
+              <details class="accordion" open><summary>Tokens per second (tok/s)</summary><div class="body">
+                <p><b>Generation speed</b> (decode) is how many new tokens the model writes each second. This is the number you feel while chatting. <b>Prompt speed</b> is how fast it reads your message plus the whole chat history before it starts answering; long chats spend noticeable time here.</p>
+                <p>The dashboard computes live speed by sampling llama.cpp's <span class="mono">/slots</span> endpoint every second and measuring how many tokens were decoded since the previous sample. No benchmark request is sent, so watching is free.</p>
+              </div></details>
+              <details class="accordion"><summary>Why two memories: VRAM and RAM</summary><div class="body">
+                <p><b>VRAM</b> is the GPU's own fast memory (typically 8–24 GB). <b>System RAM</b> is the computer's main memory (16–128 GB). A model too big for VRAM can still run: part of it lives in RAM and the CPU computes those layers.</p>
+                <p>Mixture-of-Experts (MoE) models like Qwen4-35B-A3B are ideal for this: they have many "expert" layers but only use a few per token. Setting <span class="mono">n-cpu-moe</span> keeps some experts in RAM and the rest on the GPU. More experts on the GPU is faster; fewer is needed when VRAM is tight.</p>
+                <p><b>Context (KV) cache</b> is memory for remembering the conversation. It grows with context length and can be compressed from 8-bit (<span class="mono">q8_0</span>, near-lossless) to 4-bit (<span class="mono">q4_0</span>, about half the size).</p>
+              </div></details>
+              <details class="accordion"><summary>Reading the charts</summary><div class="body">
+                <p>All charts show the last 5 minutes, one sample per second. Hover (or tap) a chart to see exact values at that moment.</p>
+                <ul>
+                  <li><b>Throughput</b>: generation and prompt tokens per second. Spikes are real requests.</li>
+                  <li><b>GPU memory</b>: used VRAM against the card's total, plus GPU utilisation.</li>
+                  <li><b>System</b>: CPU load and RAM usage of the whole computer.</li>
+                </ul>
+              </div></details>
+              <details class="accordion"><summary>Speed tests &amp; the scoring</summary><div class="body">
+                <p><b>Quick speed test</b> sends a short real prompt and measures completion tokens divided by wall time. The first test after loading a model includes model load time; watch the “cold” tag.</p>
+                <p>The <b>tuning score</b> (0–100) is a checklist: server reachable, GPU visible, free VRAM for desktop apps, RAM headroom, sensible KV precision, threads and power plan. Every deduction comes with a concrete fix.</p>
+              </div></details>
+            </div>
+          </div>
+          <div>
+            <div class="card">
+              <div class="card-h"><span class="ico" data-ico="tune"></span><h3>Hardware advice that works anywhere</h3></div>
+              <details class="accordion" open><summary>NVIDIA, AMD, Intel, Apple</summary><div class="body">
+                <p>GPU telemetry (memory, temperature, power, utilisation) comes from <b>nvidia-smi</b> on NVIDIA cards. On AMD, Intel Arc or Apple Silicon the GPU panel is simply hidden and everything else still works: live tokens/s, the model, CPU, RAM, the Playground, the Launcher and the advisor's RAM / KV / context advice.</p>
+                <p>Estimates use the real GGUF tensor sizes, so they are accurate for any model file on any platform.</p>
+              </div></details>
+              <details class="accordion"><summary>What the Tune tab can change</summary><div class="body">
+                <p>When llama.cpp runs in router mode (a preset INI), the advisor edits that file for you: it keeps a timestamped backup next to it (<span class="mono">.bak-YYYYMMDD-HHMMSS</span>), then restarts the router so the new preset loads. Only four keys are touched: <span class="mono">c</span> (context), <span class="mono">ctk</span>/<span class="mono">ctv</span> (KV precision) and <span class="mono">n-cpu-moe</span>.</p>
+                <p>For single <span class="mono">llama-server</span> setups the advisor still shows recommendations; use them in the Launcher form or the command preview.</p>
+              </div></details>
+              <details class="accordion"><summary>Choosing settings by hand</summary><div class="body">
+                <ul>
+                  <li><b>Context</b>: 32k is plenty for chatting and coding; 128k–256k for long documents. Larger context uses more VRAM and slows prompt reading a little.</li>
+                  <li><b>KV cache</b>: <span class="mono">q8_0</span> is a safe default. <span class="mono">q4_0</span> halves memory for very long contexts or tight VRAM.</li>
+                  <li><b>Threads</b>: one per physical core, capped at 8, is usually fastest.</li>
+                  <li><b>Flash attention</b>: keep it on (<span class="mono">--flash-attn on</span>).</li>
+                  <li><b>Windows power plan</b>: “High performance” keeps CPU clocks high for offloaded experts.</li>
+                </ul>
+              </div></details>
+              <details class="accordion"><summary>Using it from your phone (PWA)</summary><div class="body">
+                <p>Token Monitor is an installable Progressive Web App: on a computer, press <b>Install app</b> in the sidebar (or the install icon in Chrome/Edge's address bar) to get it in its own window, offline shell included.</p>
+                <p>To use it from your phone on the same Wi-Fi:</p>
+                <ul>
+                  <li>Start the dashboard with <span class="mono">python token_monitor.py --host 0.0.0.0</span>.</li>
+                  <li>Find your PC's LAN IP (<span class="mono">ipconfig</span> on Windows, <span class="mono">ifconfig</span> / <span class="mono">ip addr</span> elsewhere) and open <span class="mono">http://&lt;PC-IP&gt;:8090</span> on the phone.</li>
+                  <li>The layout switches to a mobile bottom navigation bar automatically. Add it to your home screen for a full-screen app; on Android Chrome, “Install” may only appear over HTTPS or localhost, in which case “Add to Home screen” still works as a shortcut.</li>
+                  <li><span class="mono">--host 0.0.0.0</span> exposes the dashboard to your local network only. Only use it on networks you trust, and stop it when you are done.</li>
+                </ul>
+              </div></details>
+              <details class="accordion"><summary>Troubleshooting</summary><div class="body">
+                <ul>
+                  <li><b>“llama.cpp not answering”</b>: start llama-server (Launcher tab or your own router) and check the URL under Launcher → Connection.</li>
+                  <li><b>No NVIDIA telemetry</b>: AMD/Intel/Apple GPUs are not read by nvidia-smi; this is expected.</li>
+                  <li><b>Port already in use</b>: choose another port in the Launcher (e.g. 8081) and connect Token Monitor to it.</li>
+                  <li><b>VRAM out-of-memory</b>: apply the suggested <span class="mono">n-cpu-moe</span> value on the Tune tab or pick a smaller context preset.</li>
+                  <li><b>Slow after apply</b>: the router reloads the model; give it up to a minute for big files.</li>
+                  <li><b>Router restart backup</b>: restore any <span class="mono">.bak-*</span> file next to the INI to undo a change.</li>
+                </ul>
+              </div></details>
+              <details class="accordion"><summary>Privacy &amp; safety</summary><div class="body">
+                <p>Everything runs on this computer. The server binds to <span class="mono">127.0.0.1</span> by default, makes no outbound calls except to your local llama.cpp URL, has no accounts, no telemetry and no analytics. Prompts typed in the Playground go only to your local model. Reports are exported in the browser.</p>
+                <p>Destructive actions (applying router presets, unloading models, stopping a server) always ask for confirmation first, and INI changes are backed up before anything is written.</p>
+              </div></details>
+            </div>
+            <div class="card mt">
+              <div class="card-h"><span class="ico" data-ico="globe"></span><h3>Keyboard shortcuts</h3></div>
+              <table class="table">
+                <tbody>
+                  <tr><td class="mono">g then 1…6</td><td>Jump between tabs</td></tr>
+                  <tr><td class="mono">r</td><td>Refresh now</td></tr>
+                  <tr><td class="mono">s</td><td>Run a quick speed test (Dashboard)</td></tr>
+                  <tr><td class="mono">Enter / Shift+Enter</td><td>Send message / new line in Playground</td></tr>
+                  <tr><td class="mono">Esc</td><td>Close dialog or stop the stream</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<nav class="bottom-nav" id="bottomNav">
+  <a href="#overview" data-view="overview"><span data-ico="dash"></span>Home</a>
+  <a href="#chat" data-view="chat"><span data-ico="chat"></span>Chat</a>
+  <a href="#tune" data-view="tune"><span data-ico="tune"></span>Tune</a>
+  <a href="#run" data-view="run"><span data-ico="play"></span>Run</a>
+  <a href="#models" data-view="models"><span data-ico="box"></span>Models</a>
+  <a href="#help" data-view="help"><span data-ico="help"></span>Help</a>
+</nav>
+
+<div id="modalRoot"></div>
+<div class="toasts" id="toastRoot"></div>
+
+<script src="/js/core.js" defer></script>
+<script src="/js/charts.js" defer></script>
+<script src="/js/views.js" defer></script>
+<script src="/js/views2.js" defer></script>
+<script src="/js/app.js" defer></script>
+</body>
+</html>

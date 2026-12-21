@@ -1,0 +1,11 @@
+# Keep source and shell scripts LF so they run on macOS/Linux; Windows batch may use CRLF.
+* text=auto
+*.sh text eol=lf
+*.py text eol=lf
+*.js text eol=lf
+*.css text eol=lf
+*.html text eol=lf
+*.md text eol=lf
+*.webmanifest text eol=lf
+*.cmd text eol=crlf
+*.png binary
