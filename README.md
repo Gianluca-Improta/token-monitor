@@ -64,6 +64,7 @@ python token_monitor.py [--port 8090] [--host 127.0.0.1]
 | `--url` | `TOKEN_MONITOR_LLAMA_URL` | `http://127.0.0.1:8080` | llama.cpp server or router to watch. Only local `http://127.0.0.1` / `http://localhost` targets can be entered in the UI. |
 | `--router-ini` | `TOKEN_MONITOR_ROUTER_INI` | auto-detected | Router preset INI. Detected from the running router's `--models-preset` flag when omitted. |
 | `--models-dir` | `TOKEN_MONITOR_MODEL_DIRS` | common folders | Extra folder to scan for `.gguf` files (repeatable). |
+| `--allow-lan-actions` | `TOKEN_MONITOR_ALLOW_LAN_ACTIONS` | off | Allow other devices to run control actions when bound to the LAN. Chat and read-only views always work. |
 | `--no-browser` | — | off | Do not open a browser tab on startup. |
 
 Environment variables are read once at startup; command-line flags win.
@@ -82,7 +83,12 @@ Then open `http://<your-computer-LAN-ip>:8090` on the phone (same Wi-Fi). Use th
 
 - The responsive layout switches to a bottom navigation bar and touch-friendly controls under 960 px.
 - **True PWA install** (standalone window, service worker caching) needs a *secure context*: `http://localhost` / `http://127.0.0.1` on the computer itself, or HTTPS. Plain `http://<LAN-IP>` is served and usable, but browsers won't register the service worker or offer full install.
-- There is **no login**. Only enable `--host 0.0.0.0` on a trusted private network, and never expose the port to the internet. Requests are checked against the bind host and private LAN ranges, and the launcher/target endpoints only act on the local machine.
+- There is **no login**. Only enable `--host 0.0.0.0` on a trusted private network, and never expose the port to the internet. Requests are checked against the bind host and private LAN ranges.
+- **Control actions are off for other devices by default**: load, unload, applying router presets and starting/stopping the launcher are accepted only from the computer itself unless you add `--allow-lan-actions`. Chat and the read-only views keep working from the phone.
+
+## Languages
+
+The top bar has a language picker: English, Simplified Chinese (简体中文), Spanish and Japanese. Navigation, headings, buttons and labels are translated; the technical guide body and model replies stay in the language they were written in. To add a language, add a dictionary to `DICTS` in `static/js/i18n.js` (English strings are the keys) and list it in `LANGUAGES`; anything untranslated falls back to English.
 
 ## The tabs in detail
 
@@ -92,7 +98,7 @@ Then open `http://<your-computer-LAN-ip>:8090` on the phone (same Wi-Fi). Use th
 - **Tuning score**: a 0–100 score with label, top pointer/recommendation and a warning chip that jumps to Tune & optimise.
 - **Stat cards**: GPU memory, GPU load, RAM, CPU, context window, KV cache size/type, model architecture/quantisation, disk.
 - **Throughput over time** chart with tabs (Generation / Prompt / Both); **GPU telemetry** chart with tabs (VRAM / Load / Temp); **System** chart for RAM and CPU. Hover or tap a chart for exact values at that moment; arrows and Home/End keys move through history.
-- **Quick speed test**: sends a small deterministic request through the server and records cold/warm tokens/s in a table (kept in memory for this session and in the exported report).
+- **Quick speed test**: sends a small deterministic request through the server and records cold/warm tokens/s in a table (saved to disk, so the history survives restarts, and included in the exported report).
 - **Export report**: downloads a JSON file with the current snapshot, hardware, advisor breakdown, history and test results.
 
 History keeps the last 300 samples (5 minutes at one sample per second, the UI polls every second).
@@ -103,6 +109,7 @@ Type a prompt, pick the model (when the server advertises several) and send. The
 
 - Replies appear token by token; the stats bar shows first-token latency, elapsed time and tokens/s.
 - `Enter` sends, `Shift+Enter` adds a new line; **Stop** cancels the reply.
+- **Prompt shelf**: tap **+ Save prompt** to keep the current text, tap a saved chip to load it again, tap its × to remove it. Prompts stay in this browser (`localStorage`), never on the server.
 - The side panel shows the loaded model, context, KV cache estimate and live server state.
 - If another request is already using the single slot, the status bar says the model is busy and your message runs next.
 - Conversation history lives only in the page (cleared on **New chat** or reload). No prompts are stored on disk or sent anywhere except your local llama.cpp server.

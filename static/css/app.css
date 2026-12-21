@@ -342,6 +342,24 @@ select option { background: #0d1628; }
 .starter { padding: 8px 12px; border-radius: 11px; border: 1px solid var(--line2); background: rgba(15, 25, 45, .8); font-size: 12.5px; color: var(--dim); }
 .starter:hover { border-color: var(--accent); color: var(--fg); }
 .chat-compose { border-top: 1px solid var(--line); padding: 12px; display: flex; gap: 9px; align-items: flex-end; background: rgba(8, 13, 25, .7); }
+.lang-select {
+  background: rgba(19, 30, 53, .8); border: 1px solid var(--line); color: var(--dim);
+  border-radius: 9px; padding: 6px 8px; font-size: 12px; max-width: 120px;
+}
+.lang-select:focus-visible { outline: 2px solid rgba(56, 189, 248, .55); outline-offset: 1px; }
+@media (max-width: 640px) { .lang-select { max-width: 92px; padding: 5px 4px; } }
+.prompt-shelf { display: flex; gap: 6px; flex-wrap: wrap; padding: 8px 12px 0; }
+.prompt-shelf:empty { display: none; }
+.prompt-chip { cursor: pointer; max-width: 100%; }
+.prompt-chip:hover, .prompt-chip:focus-visible { border-color: rgba(56, 189, 248, .5); color: var(--fg); }
+.prompt-chip .x { margin-left: 4px; padding: 0 3px; border-radius: 5px; color: var(--muted); font-size: 14px; line-height: 1; }
+.prompt-chip .x:hover { color: var(--red); background: rgba(248, 113, 113, .12); }
+.prompt-shelf .chip.ghost { background: transparent; border-style: dashed; cursor: pointer; }
+@media (max-width: 640px) {
+  .prompt-shelf { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+  .prompt-shelf::-webkit-scrollbar { display: none; }
+  .prompt-chip, .prompt-shelf .chip.ghost { flex: 0 0 auto; }
+}
 .chat-compose textarea { resize: none; min-height: 44px; max-height: 160px; padding: 11px 12px; }
 .chat-stream-bar { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11.5px; color: var(--dim); padding: 7px 14px; border-bottom: 1px solid var(--line); background: rgba(56, 189, 248, .05); min-height: 33px; align-items: center; }
 .chat-stream-bar b { color: var(--fg); font-variant-numeric: tabular-nums; }

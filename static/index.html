@@ -54,6 +54,7 @@
       <div class="top-status">
         <span class="pill" id="pillServer"><span class="dot"></span><span>Connecting</span></span>
         <span class="pill hide-sm" id="pillModel"><span data-ico="cpu"></span><span>no model</span></span>
+        <select id="langSelect" class="lang-select" aria-label="Language"></select>
         <button class="btn sm icon" id="refreshBtn" title="Refresh now" aria-label="Refresh now"><span data-ico="refresh"></span></button>
       </div>
     </header>
@@ -112,6 +113,7 @@
               <span>Ready when you are.</span>
             </div>
             <div class="chat-log" id="chatLog"></div>
+            <div class="prompt-shelf" id="promptShelf" aria-label="Saved prompts"></div>
             <div class="chat-compose">
               <textarea id="chatInput" rows="1" placeholder="Ask the model something…  (Enter to send, Shift+Enter for a new line)"></textarea>
               <button class="btn primary" id="chatSend" data-action="chat-send"><span data-ico="send"></span>Send</button>
@@ -298,6 +300,7 @@ Linux:    brew install llama.cpp  (or download a release)</div></div></div>
 <div class="toasts" id="toastRoot"></div>
 
 <script src="/js/core.js" defer></script>
+<script src="/js/i18n.js" defer></script>
 <script src="/js/charts.js" defer></script>
 <script src="/js/views.js" defer></script>
 <script src="/js/views2.js" defer></script>

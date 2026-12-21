@@ -2,6 +2,16 @@
 
 All notable changes to Token Monitor are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.0.2] — 2026-12-21
+
+### Added
+- Prompt shelf in the Playground: save the current prompt with one tap, reload it later, remove saved prompts. Kept in `localStorage` on the device.
+- Language picker in the top bar with English, Simplified Chinese (简体中文), Spanish and Japanese. The UI shell (navigation, headings, buttons, labels) is translated; dictionaries for more languages can be added in `static/js/i18n.js`.
+
+### Security
+- The Host header check now validates the whole host as an IP address (or a `.local` name), closing a lookalike-hostname bypass such as `192.168.1.1.evil.com`.
+- On `--host` LAN mode, control actions (load, unload, apply router presets, launcher start/stop, target and folder changes) are refused from other devices unless the server was started with `--allow-lan-actions`. Chat and read-only views keep working from the phone.
+
 ## [1.0.1] — 2026-12-21
 
 - Speed test results now persist to `speed-tests.json` in the user state folder and reload on start, so benchmark history survives restarts.

@@ -270,5 +270,30 @@ class MiscTests(unittest.TestCase):
         self.assertTrue(advisor._label(0))
 
 
+class HostGuardTests(unittest.TestCase):
+    def test_loopback_always_allowed(self):
+        for h in ("127.0.0.1:8090", "localhost", "[::1]:8090", ""):
+            self.assertTrue(token_monitor.host_allowed(h, "127.0.0.1", False))
+
+    def test_foreign_host_rejected_when_local_only(self):
+        self.assertFalse(token_monitor.host_allowed("example.com", "127.0.0.1", False))
+        self.assertFalse(token_monitor.host_allowed("192.168.1.5", "127.0.0.1", False))
+
+    def test_private_ip_allowed_on_lan(self):
+        self.assertTrue(token_monitor.host_allowed("192.168.1.5:8090", "0.0.0.0", True))
+        self.assertTrue(token_monitor.host_allowed("10.0.0.7", "0.0.0.0", True))
+        self.assertTrue(token_monitor.host_allowed("mybox.local", "0.0.0.0", True))
+
+    def test_lookalike_hostname_rejected(self):
+        # unanchored regex used to accept this
+        self.assertFalse(token_monitor.host_allowed("192.168.1.1.evil.com", "0.0.0.0", True))
+        self.assertFalse(token_monitor.host_allowed("10.0.0.1.attacker.net", "0.0.0.0", True))
+
+    def test_loopback_helper(self):
+        self.assertTrue(token_monitor._is_loopback("127.0.0.1"))
+        self.assertTrue(token_monitor._is_loopback("::1"))
+        self.assertFalse(token_monitor._is_loopback("192.168.1.5"))
+
+
 if __name__ == "__main__":
     unittest.main()

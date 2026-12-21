@@ -27,8 +27,9 @@
     state.view = view;
     document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === "view-" + view));
     document.querySelectorAll("[data-view]").forEach((a) => a.classList.toggle("active", a.getAttribute("data-view") === view));
-    document.getElementById("topTitle").textContent = TITLES[view][0];
-    document.getElementById("topSub").textContent = TITLES[view][1];
+    const tt = TM.t || ((s) => s);
+    document.getElementById("topTitle").textContent = tt(TITLES[view][0]);
+    document.getElementById("topSub").textContent = tt(TITLES[view][1]);
     if (!skipHash && location.hash !== "#" + view) history.replaceState(null, "", "#" + view);
     window.scrollTo({ top: 0, behavior: "instant" in window ? "instant" : "auto" });
     if (view === "run") { ensureScan(false); pollRunLog(); }
@@ -37,6 +38,13 @@
     if (state.snap) renderActive();
   }
   window.addEventListener("hashchange", () => setView(viewFromHash()));
+  window.addEventListener("tm:lang", () => {
+    const tt = TM.t || ((s) => s);
+    const titles = TITLES[state.view] || TITLES.overview;
+    document.getElementById("topTitle").textContent = tt(titles[0]);
+    document.getElementById("topSub").textContent = tt(titles[1]);
+    renderPromptShelf();
+  });
 
   /* ------------------------------------------------------------------ polling */
   async function poll(force) {
@@ -214,6 +222,22 @@
   }
 
   /* ------------------------------------------------------------------ chat */
+  const PROMPTS_KEY = "tm.prompts.v1";
+  function loadPrompts() {
+    try { return JSON.parse(localStorage.getItem(PROMPTS_KEY) || "[]").filter((p) => p && p.text); } catch (e) { return []; }
+  }
+  function savePrompts(list) {
+    try { localStorage.setItem(PROMPTS_KEY, JSON.stringify(list.slice(0, 24))); } catch (e) { /* storage full or blocked */ }
+  }
+  function renderPromptShelf() {
+    const shelf = el("promptShelf");
+    if (!shelf) return;
+    const list = loadPrompts();
+    shelf.innerHTML = list.map((p, i) =>
+      '<span class="chip prompt-chip" data-action="prompt-load" data-index="' + i + '" title="' + esc(p.text) + '">' + esc(p.label) +
+      '<span class="x" data-action="prompt-del" data-index="' + i + '" title="Remove">×</span></span>').join("") +
+      '<span class="chip ghost" data-action="prompt-save" title="Save what is in the box">+ Save prompt</span>';
+  }
   function setChatButtons() {
     const send = el("chatSend"), stop = el("chatStop"), inp = el("chatInput");
     if (!send || !stop) return;
@@ -598,6 +622,34 @@
         if (state.chat.streaming) stopChat();
         state.chat.messages = []; TM.renderChatLog(); TM.renderChatStatsBar("<span>Ready when you are.</span>"); break;
       case "chat-starter": sendChat(elx.getAttribute("data-text") || ""); break;
+      case "prompt-save": {
+        const inp = el("chatInput");
+        const text = inp ? inp.value.trim() : "";
+        if (!text) { TM.toast("Type the prompt first, then save it.", "warn"); break; }
+        const list = loadPrompts();
+        const label = text.replace(/\s+/g, " ").slice(0, 38) + (text.length > 38 ? "…" : "");
+        list.unshift({ label, text });
+        savePrompts(list); renderPromptShelf();
+        TM.toast("Prompt saved on this device.", "ok", 1800);
+        break;
+      }
+      case "prompt-load": {
+        const p = loadPrompts()[Number(elx.getAttribute("data-index"))];
+        const inp = el("chatInput");
+        if (p && inp) { inp.value = p.text; autoGrow(); inp.focus(); }
+        break;
+      }
+      case "prompt-del": {
+        const i = Number(elx.getAttribute("data-index"));
+        const p = loadPrompts()[i];
+        if (!p) break;
+        TM.modal({
+          title: "Remove this prompt?", okText: "Remove", danger: true,
+          html: "<p>" + esc(p.label) + "</p>",
+          onOk: async () => { const l = loadPrompts(); l.splice(i, 1); savePrompts(l); renderPromptShelf(); return true; },
+        });
+        break;
+      }
       /* ---- launcher ---- */
       case "run-pick": {
         const path = elx.getAttribute("data-path");
@@ -713,6 +765,7 @@
     ensureLauncherDefaults();
     setView(viewFromHash(), "same");
     TM.renderChatLog();
+    renderPromptShelf();
     // Ask for notification permission for SW update? no; keep quiet.
     poll(true);
   }

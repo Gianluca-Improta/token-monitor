@@ -12,6 +12,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import json
 import mimetypes
 import os
@@ -40,7 +41,7 @@ import collectors as c  # noqa: E402
 import launcher  # noqa: E402
 
 APP_NAME = "Token Monitor"
-APP_VERSION = "1.0.1"
+APP_VERSION = "1.0.2"
 STATIC_DIR = APP_DIR / "static"
 IS_WIN = os.name == "nt"
 IS_MAC = sys.platform == "darwin"
@@ -51,6 +52,29 @@ HISTORY_MAX = 300  # ~5 minutes at one sample per second
 
 def _ts_label():
     return time.strftime("%H:%M:%S")
+
+
+def host_allowed(host_header, bind_host="127.0.0.1", allow_lan=False):
+    """DNS-rebinding guard: accept only loopback hosts, or private IPs / .local names on LAN mode."""
+    host = (host_header or "").split(":")[0].lower().strip("[]")
+    if host in ("127.0.0.1", "localhost", "::1", ""):
+        return True
+    if not allow_lan:
+        return False
+    if host in ("0.0.0.0", "::", (bind_host or "").lower()):
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return host.endswith(".local")
+    return ip.is_loopback or ip.is_private
+
+
+def _is_loopback(addr):
+    try:
+        return ipaddress.ip_address(str(addr)).is_loopback
+    except ValueError:
+        return False
 
 
 def _state_dir():
@@ -125,12 +149,14 @@ def _open_path(path):
 
 
 class Monitor:
-    def __init__(self, root_url=DEFAULT_URL, router_ini=None, extra_model_dirs=None, bind_host="127.0.0.1"):
+    def __init__(self, root_url=DEFAULT_URL, router_ini=None, extra_model_dirs=None, bind_host="127.0.0.1",
+                 lan_actions=False):
         self.root_url = root_url.rstrip("/")
         self.router_ini_override = router_ini
         self.extra_model_dirs = list(extra_model_dirs or [])
         self.bind_host = bind_host
         self.allow_lan = bind_host not in ("127.0.0.1", "localhost", "::1")
+        self.lan_actions = bool(lan_actions)
         self.action_lock = threading.Lock()
         self.cpu = c.CpuSampler()
         self.history = deque(maxlen=HISTORY_MAX)
@@ -796,15 +822,7 @@ def make_handler(monitor: Monitor):
 
         # ---------------- helpers ----------------
         def _host_ok(self):
-            host = (self.headers.get("Host") or "").split(":")[0].lower().strip("[]")
-            if host in ("127.0.0.1", "localhost", "::1", ""):
-                return True
-            if monitor.allow_lan:
-                if host in ("0.0.0.0", "::", monitor.bind_host.lower()):
-                    return True
-                # private LAN addresses / mDNS names when the user opted into --host
-                return bool(re.match(r"^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)", host)) or host.endswith(".local")
-            return False
+            return host_allowed(self.headers.get("Host"), monitor.bind_host, monitor.allow_lan)
 
         def _send_bytes(self, body: bytes, ctype="application/json", status=200, extra=None):
             self.send_response(status)
@@ -952,6 +970,12 @@ def make_handler(monitor: Monitor):
             }.get(path)
             if action is None:
                 return self._error("not found", 404)
+            guarded = {"/api/load", "/api/unload", "/api/apply", "/api/launcher/start",
+                       "/api/launcher/stop", "/api/target", "/api/os/power-high", "/api/open-folder"}
+            if (monitor.allow_lan and not monitor.lan_actions and path in guarded
+                    and not _is_loopback(self.client_address[0])):
+                return self._error("LAN actions are disabled: start with --allow-lan-actions on the computer "
+                                   "to control the server from another device", 403)
             if not monitor._acquire():
                 return self._error("another action is still running; wait for it to finish", 409)
             try:
@@ -1047,6 +1071,9 @@ def main(argv=None):
                     help="router preset INI (auto-detected from the running router)")
     ap.add_argument("--models-dir", action="append", default=[],
                     help="extra folder to scan for .gguf models (repeatable)")
+    ap.add_argument("--allow-lan-actions", action="store_true",
+                    default=os.environ.get("TOKEN_MONITOR_ALLOW_LAN_ACTIONS", "").lower() in ("1", "true", "yes"),
+                    help="allow other devices on the LAN to run control actions (load, unload, apply, launcher) when --host is not localhost")
     ap.add_argument("--no-browser", action="store_true", help="do not open the browser on start")
     ap.add_argument("--version", action="store_true", help="print version and exit")
     args = ap.parse_args(argv)
@@ -1055,7 +1082,7 @@ def main(argv=None):
         return 0
 
     monitor = Monitor(root_url=args.url, router_ini=args.router_ini, extra_model_dirs=args.models_dir,
-                      bind_host=args.host)
+                      bind_host=args.host, lan_actions=args.allow_lan_actions)
     httpd = ThreadingHTTPServer((args.host, args.port), make_handler(monitor))
     httpd.daemon_threads = True
     url = f"http://127.0.0.1:{args.port}"
@@ -1063,6 +1090,8 @@ def main(argv=None):
     print(f"watching llama.cpp at {monitor.root_url}   (Ctrl+C to stop)")
     if monitor.allow_lan:
         print("LAN access enabled: open the PC's LAN IP on your phone (see Help tab for details).")
+        print("Control actions from other devices are " + ("allowed (--allow-lan-actions)." if monitor.lan_actions
+              else "disabled; add --allow-lan-actions to enable them."))
     if not args.no_browser:
         try:
             threading.Timer(0.8, lambda: webbrowser.open(url)).start()
