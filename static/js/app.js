@@ -44,6 +44,10 @@
     document.getElementById("topTitle").textContent = tt(titles[0]);
     document.getElementById("topSub").textContent = tt(titles[1]);
     renderPromptShelf();
+    const notes = el("modelNotes"); if (notes) delete notes.dataset.key;
+    const side = el("chatSide"); if (side) delete side.dataset.key;
+    if (state.snap) renderActive();
+    TM.renderChatLog();
   });
 
   /* ------------------------------------------------------------------ polling */
@@ -166,6 +170,74 @@
     TM.toast("Report downloaded (JSON)", "ok");
   }
 
+  function downloadText(filename, text, mime) {
+    const blob = new Blob([text], { type: mime || "text/plain" });
+    const url = URL.createObjectURL(blob);
+    const aEl = document.createElement("a");
+    aEl.href = url; aEl.download = filename;
+    document.body.appendChild(aEl); aEl.click(); aEl.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+
+  function stamp() {
+    return new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
+  }
+
+  async function fetchText(path) {
+    const res = await fetch(path);
+    const text = await res.text();
+    if (!res.ok) {
+      let msg = text;
+      try { msg = (JSON.parse(text) || {}).error || text; } catch (e) { /* plain text */ }
+      throw new Error(msg || ("Request failed (" + res.status + ")"));
+    }
+    return text;
+  }
+
+  function exportChat(kind) {
+    const chat = state.chat;
+    if (!chat.messages.length) { TM.toast("Nothing to export yet: send a message first.", "warn"); return; }
+    if (kind === "json") {
+      const data = {
+        exported: new Date().toISOString(), model: chat.model || null,
+        messages: chat.messages.map((m) => ({ role: m.role, content: m.content, stats: m.stats || null, error: !!m.error })),
+      };
+      downloadText("token-monitor-chat-" + stamp() + ".json", JSON.stringify(data, null, 2), "application/json");
+    } else {
+      const lines = ["# Token Monitor chat", "", "Model: `" + (chat.model || "default") + "` · exported " + new Date().toLocaleString(), ""];
+      chat.messages.forEach((m) => {
+        lines.push(m.role === "user" ? "## You" : "## Assistant", "", m.content || "*(empty)*", "");
+        const st = m.stats || {};
+        const bits = [];
+        if (st.tokens) bits.push(st.tokens + " tokens");
+        if (st.tok_s) bits.push(st.tok_s.toFixed(1) + " tok/s");
+        if (st.ttft != null) bits.push("first token " + st.ttft.toFixed(2) + " s");
+        if (st.elapsed) bits.push(st.elapsed.toFixed(1) + " s total");
+        if (bits.length) lines.push("`" + bits.join(" · ") + "`", "");
+      });
+      downloadText("token-monitor-chat-" + stamp() + ".md", lines.join("\n"), "text/markdown");
+    }
+    TM.toast("Chat exported (" + (kind === "json" ? "JSON" : "Markdown") + ")", "ok");
+  }
+
+  function diagnosticsText() {
+    const s = state.snap || {};
+    const h = s.health;
+    const lines = ["Token Monitor " + ((s.app || {}).version || "") + " diagnostics", "Time: " + new Date().toISOString()];
+    lines.push("Target: " + (s.root_url || "–") + (s.up ? " (online)" : " (offline)") + (s.is_router ? " · router" : ""));
+    if (s.worker) lines.push("Model: " + (s.worker.alias || s.worker.name) + " · ctx " + s.worker.ctx + " · port " + s.worker.port + " · " + (s.worker.ftype || ""));
+    const g = s.gpu && s.gpu.available && s.gpu.gpus && s.gpu.gpus[0];
+    if (g) lines.push("GPU: " + g.name + " · VRAM " + Math.round(g.mem_used_mb || 0) + "/" + Math.round(g.mem_total_mb || 0) + " MB · " + Math.round(g.temp_c || 0) + " C · " + Math.round(g.util_pct || 0) + "% load");
+    if (s.ram) lines.push("RAM: " + s.ram.used_gb + "/" + s.ram.total_gb + " GB");
+    if (s.disk) lines.push("Disk: " + s.disk.free_gb + " GB free on " + s.disk.path);
+    if (s.system) lines.push("System: " + (s.system.os || "") + " · " + (s.system.cpu_name || "") + " · " + (s.system.physical_cores || "?") + " cores");
+    if (h) {
+      lines.push("Health: " + h.score + "/100 (" + h.grade + ")");
+      (h.checks || []).forEach((c) => lines.push("  [" + String(c.status).toUpperCase() + "] " + c.label + ": " + c.value + (c.hint ? " - " + c.hint : "")));
+    }
+    return lines.join("\n");
+  }
+
   /* ------------------------------------------------------------------ approve / apply */
   const KEY_LABEL = { c: "Context", ctk: "KV cache K", ctv: "KV cache V", "n-cpu-moe": "Experts on CPU", t: "Threads", np: "Parallel slots" };
   function showVal(k, v) {
@@ -236,7 +308,7 @@
     shelf.innerHTML = list.map((p, i) =>
       '<span class="chip prompt-chip" data-action="prompt-load" data-index="' + i + '" title="' + esc(p.text) + '">' + esc(p.label) +
       '<span class="x" data-action="prompt-del" data-index="' + i + '" title="Remove">×</span></span>').join("") +
-      '<span class="chip ghost" data-action="prompt-save" title="Save what is in the box">+ Save prompt</span>';
+      '<span class="chip ghost" data-action="prompt-save" title="Save what is in the box">' + (TM.t ? TM.t("+ Save prompt") : "+ Save prompt") + "</span>";
   }
   function setChatButtons() {
     const send = el("chatSend"), stop = el("chatStop"), inp = el("chatInput");
@@ -554,6 +626,47 @@
         });
         break;
       case "report": downloadReport(); break;
+      case "copy-diagnostics": copyText(diagnosticsText()); break;
+      case "receipt-copy":
+        withBusy("receipt", async () => {
+          const text = await fetchText("/api/receipt?format=md");
+          copyText(text);
+        });
+        break;
+      case "receipt-save":
+        withBusy("receipt", async () => {
+          const svg = await fetchText("/api/receipt?format=svg");
+          downloadText("token-monitor-receipt-" + stamp() + ".svg", svg, "image/svg+xml");
+          TM.toast("Receipt card downloaded (SVG)", "ok");
+        });
+        break;
+      case "chat-export":
+        if (!state.chat.messages.length) { TM.toast("Nothing to export yet: send a message first.", "warn"); break; }
+        TM.modal({
+          title: "Export chat",
+          okText: "Download Markdown",
+          html: "<p>Save this conversation before a reload clears it. Markdown keeps the replies readable; JSON keeps every number.</p>" +
+            '<button class="btn" data-action="chat-export-json">' + TM.icon("download") + "Download JSON instead</button>",
+          onOk: async () => { exportChat("md"); return true; },
+        });
+        break;
+      case "chat-export-md": exportChat("md"); TM.closeModal(); break;
+      case "chat-export-json": exportChat("json"); TM.closeModal(); break;
+      case "note-clear": {
+        const key = elx.getAttribute("data-key") || "";
+        TM.saveModelNote(key, "");
+        document.querySelectorAll(".note-input").forEach((i) => { if (i.getAttribute("data-note-key") === key) i.value = ""; });
+        break;
+      }
+      case "run-profile": {
+        const ctx = elx.getAttribute("data-ctx"), kv = elx.getAttribute("data-kv");
+        const cSel = el("runCtx"), kSel = el("runKv");
+        if (cSel) cSel.value = ctx;
+        if (kSel) kSel.value = kv;
+        if (TM.updateRunCmdPreview) TM.updateRunCmdPreview();
+        TM.toast("Profile applied: <b>" + TM.fmt.tok(Number(ctx)) + "</b> context · KV " + esc(String(kv).toUpperCase()), "ok", 2200);
+        break;
+      }
       case "dismiss-restart": state.dismissedRestart = JSON.stringify(s && s.restart_note); el("restartBanner").classList.add("hidden"); break;
       case "copy-text": copyText(elx.getAttribute("data-text") || ""); break;
       case "copy-flags": {
@@ -702,6 +815,10 @@
 
   /* ------------------------------------------------------------------ input events */
   document.addEventListener("input", (e) => {
+    if (e.target && e.target.classList && e.target.classList.contains("note-input")) {
+      TM.saveModelNote(e.target.getAttribute("data-note-key") || "", e.target.value);
+      return;
+    }
     const id = e.target.id;
     if (id && id.indexOf("run") === 0 && ["runBinary", "runModel", "runMmproj", "runPort", "runCtx", "runKv", "runNcm", "runThreads", "runAlias", "runExtra"].indexOf(id) !== -1) {
       if (id === "runThreads") state.launcher.threadsAuto = false;

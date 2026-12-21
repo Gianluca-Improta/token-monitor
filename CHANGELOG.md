@@ -2,6 +2,19 @@
 
 All notable changes to Token Monitor are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] — 2026-12-21
+
+### Added
+- **Stack health board** on the Dashboard: server, loaded model, VRAM headroom, GPU temperature, RAM, disk, power plan, router presets and tuning score in one checklist with a 0-100 score and a **Copy diagnostics** button.
+- **Shareable speed-test receipts**: copy the latest result as Markdown, or download a 1200×630 SVG card with model, settings and hardware. Served by `GET /api/receipt`.
+- **Model notebook** on Models & router: a short note per model, kept in the browser.
+- **Chat export** in the Playground: download the conversation as Markdown or JSON with per-reply speed and latency.
+- **Quick profiles** in the Launcher: Chat 32k, Code 64k, Long docs 128k and Maximum 256k set context and KV cache in one tap.
+- Four more UI languages: German, French, Portuguese (Brazil) and Korean (eight in total).
+
+### Fixed
+- The service worker's app-shell cache now includes `static/js/i18n.js`, so the language picker also loads offline.
+
 ## [1.0.2] — 2026-12-21
 
 ### Added

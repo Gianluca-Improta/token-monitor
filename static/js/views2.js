@@ -2,6 +2,16 @@
 (function () {
   "use strict";
   const TM = window.TM, esc = TM.esc, num = TM.fmt.num;
+  const t = (x) => (TM.t ? TM.t(x) : x);
+  const NOTES_KEY = "tm.modelNotes.v1";
+  function loadNotes() {
+    try { const v = JSON.parse(localStorage.getItem(NOTES_KEY) || "{}"); return v && typeof v === "object" ? v : {}; } catch (e) { return {}; }
+  }
+  TM.saveModelNote = function (key, text) {
+    const notes = loadNotes();
+    if (text && text.trim()) notes[key] = text.trim(); else delete notes[key];
+    try { localStorage.setItem(NOTES_KEY, JSON.stringify(notes)); } catch (e) { /* storage full or blocked */ }
+  };
 
   function mdLite(text) {
     const parts = String(text || "").split(/```/);
@@ -179,6 +189,10 @@
       '<label class="field">Model alias (optional)<input type="text" id="runAlias" placeholder="e.g. qwen4" value="' + esc(f.alias || "") + '"><small>Name shown to OpenAI-compatible clients.</small></label>' +
       '<label class="field full">Extra llama-server arguments (optional)<input type="text" id="runExtra" placeholder="e.g. --reasoning-budget 0 --no-warmup" value="' + esc(f.extra || "") + '"></label>' +
       "</div>" +
+      '<div class="chip-row" style="margin-top:11px"><span class="muted" style="font-size:11px;align-self:center">' + esc(t("Quick profile")) + '</span>' +
+      [["Chat · 32k", 32768, "q8_0"], ["Code · 64k", 65536, "q8_0"], ["Long docs · 128k", 131072, "q4_0"], ["Maximum · 256k", 262144, "q4_0"]].map((p) =>
+        '<button type="button" class="chip profile" data-action="run-profile" data-ctx="' + p[1] + '" data-kv="' + p[2] + '">' + esc(t(p[0])) + "</button>").join("") +
+      "</div>" +
       '<div id="runSuggest" class="hint" style="margin-top:11px"></div>' +
       '<div style="margin-top:11px"><div class="l" style="font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;font-weight:700;margin-bottom:4px">Command preview</div><div class="code" id="runCmd" style="font-size:10.5px"></div></div>' +
       '<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn primary" data-action="run-start" id="runStartBtn">' + TM.icon("play") + 'Start llama-server</button><button class="btn" data-action="run-apply-suggest" id="runSuggestBtn">' + TM.icon("sparkles") + 'Use suggested settings</button><span class="hint">Binds to 127.0.0.1 only · logs are saved next to the dashboard data.</span></div>';
@@ -251,8 +265,39 @@
   TM.renderModels = function (s) {
     renderModelsAdvertised(s);
     renderModelsRouter(s);
+    renderModelNotes(s);
     renderModelsProcs(s);
   };
+
+  function renderModelNotes(s) {
+    const wrap = TM.el("modelNotes");
+    if (!wrap) return;
+    const names = [];
+    const push = (n) => { if (n && names.indexOf(n) === -1) names.push(n); };
+    (s.models || []).forEach(push);
+    (((TM.state || {}).routerData || {}).sections || []).forEach((sec) => push(sec.name));
+    if (s.worker) push(s.worker.alias || s.worker.name);
+    if (s.alias) push(s.alias);
+    const notes = loadNotes();
+    const key = names.join("|") + "#" + (s.worker ? (s.worker.alias || s.worker.name) : "");
+    if (wrap.dataset.key === key) return;
+    wrap.dataset.key = key;
+    let html = '<div class="card-h"><span class="ico">' + TM.icon("sparkles") + "</span><h3>" + esc(t("Model notebook")) + '</h3><div class="r"><span class="muted">' + esc(t("saved on this device")) + "</span></div></div>";
+    html += '<div class="hint" style="margin-bottom:10px">' + esc(t("What each model is good for, its best preset or anything you keep forgetting. Notes stay in this browser.")) + "</div>";
+    if (!names.length) {
+      html += '<div class="hint">' + esc(t("No models seen yet. Start a server or load a preset and they appear here.")) + "</div>";
+    } else {
+      const loaded = s.worker ? (s.worker.alias || s.worker.name) : "";
+      html += '<div class="note-list">' + names.map((name) => {
+        const tags = [];
+        if (name === loaded) tags.push('<span class="tag green">' + esc(t("loaded")) + "</span>");
+        if ((s.models || []).indexOf(name) !== -1) tags.push('<span class="tag">' + esc(t("served")) + "</span>");
+        if ((((TM.state || {}).routerData || {}).sections || []).some((x) => x.name === name)) tags.push('<span class="tag amber">' + esc(t("preset")) + "</span>");
+        return '<div class="note-row"><div class="note-name"><b>' + esc(name) + "</b><span>" + tags.join(" ") + '</span></div><input class="note-input" type="text" maxlength="240" data-note-key="' + esc(name) + '" placeholder="' + esc(t("Add a note…")) + '" value="' + esc(notes[name] || "") + '"><button class="btn sm icon" data-action="note-clear" data-key="' + esc(name) + '" title="' + esc(t("Clear this note")) + '">' + TM.icon("trash") + "</button></div>";
+      }).join("") + "</div>";
+    }
+    TM.setHTML(wrap, html);
+  }
 
   function renderModelsAdvertised(s) {
     const models = s.models || [], alias = s.alias, w = s.worker;

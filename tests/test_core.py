@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import advisor  # noqa: E402
 import collectors  # noqa: E402
+import insight  # noqa: E402
 import launcher  # noqa: E402
 import token_monitor  # noqa: E402
 
@@ -293,6 +294,74 @@ class HostGuardTests(unittest.TestCase):
         self.assertTrue(token_monitor._is_loopback("127.0.0.1"))
         self.assertTrue(token_monitor._is_loopback("::1"))
         self.assertFalse(token_monitor._is_loopback("192.168.1.5"))
+
+
+class InsightTests(unittest.TestCase):
+    def snap(self, **over):
+        base = {
+            "app": {"name": "Token Monitor", "version": "1.1.0"},
+            "up": True,
+            "worker": {"alias": "qwen4", "name": "Qwen4 35B", "ctx": 262144},
+            "models": ["qwen4"],
+            "gpu": {"available": True, "gpus": [{
+                "name": "NVIDIA RTX 4060 Ti", "mem_total_mb": 16384, "mem_used_mb": 15000,
+                "mem_free_mb": 1384, "util_pct": 40, "temp_c": 60, "power_w": 90, "power_limit_w": 165,
+            }]},
+            "ram": {"total_gb": 32, "used_gb": 12, "used_pct": 37},
+            "disk": {"path": "C:\\", "total_gb": 500, "free_gb": 120, "used_pct": 76},
+            "power_plan": "High performance",
+            "router_ini": "C:\\llama\\router.ini",
+            "advisor": {"score": 95, "label": "Great", "meta": {"quant": "Q4_K_M"},
+                        "current": {"ctx": 262144, "kv_type": "q4_0", "n_cpu_moe": 22}},
+            "system": {"cpu_name": "Ryzen 7 7700", "physical_cores": 8, "os": "Windows 10", "arch": "AMD64"},
+        }
+        base.update(over)
+        return base
+
+    def test_health_all_good(self):
+        h = insight.health(self.snap())
+        self.assertEqual(h["score"], 100)
+        self.assertEqual(h["grade"], "Excellent")
+        self.assertTrue(all(c["status"] == "ok" for c in h["checks"]))
+        self.assertEqual(len({c["id"] for c in h["checks"]}), len(h["checks"]))
+
+    def test_health_offline_and_tight_vram(self):
+        snap = self.snap(up=False, worker=None, power_plan="Balanced")
+        snap["gpu"]["gpus"][0]["mem_free_mb"] = 100
+        snap["gpu"]["gpus"][0]["temp_c"] = 88
+        h = insight.health(snap)
+        by = {c["id"]: c for c in h["checks"]}
+        self.assertEqual(by["server"]["status"], "bad")
+        self.assertEqual(by["vram"]["status"], "bad")
+        self.assertEqual(by["temp"]["status"], "bad")
+        self.assertEqual(by["power"]["status"], "warn")
+        self.assertLess(h["score"], 60)
+
+    def test_health_degrades_without_gpu(self):
+        h = insight.health(self.snap(gpu={"available": False, "gpus": []}))
+        by = {c["id"]: c for c in h["checks"]}
+        self.assertEqual(by["vram"]["status"], "info")
+        self.assertEqual(h["score"], 100)
+
+    def test_receipt_markdown_contains_the_facts(self):
+        test = {"model": "qwen4", "tok_s": 23.9, "completion": 160, "seconds": 6.7,
+                "prompt_tok_s": 120.5, "cold": False, "ts": 1766000000, "time": "12:30:00"}
+        md = insight.receipt_markdown(test, self.snap())
+        self.assertIn("23.9 tok/s", md)
+        self.assertIn("qwen4", md)
+        self.assertIn("262,144 context", md)
+        self.assertIn("KV Q4_0", md)
+        self.assertIn("Ryzen 7 7700", md)
+        self.assertIn("Q4_K_M", md)
+        self.assertIn("warm run", md)
+
+    def test_receipt_svg_escapes_and_is_valid_shell(self):
+        test = {"model": '<script>alert("x")</script>', "tok_s": 10, "ts": 1766000000}
+        svg = insight.receipt_svg(test, self.snap())
+        self.assertTrue(svg.startswith("<svg"))
+        self.assertTrue(svg.rstrip().endswith("</svg>"))
+        self.assertNotIn("<script>", svg)
+        self.assertIn("&lt;script&gt;", svg)
 
 
 if __name__ == "__main__":

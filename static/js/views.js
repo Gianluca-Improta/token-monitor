@@ -2,6 +2,7 @@
 (function () {
   "use strict";
   const TM = window.TM, esc = TM.esc, num = TM.fmt.num, fmtGb = TM.fmt.gb;
+  const t = (x) => (TM.t ? TM.t(x) : x);
 
   const STATE_TEXT = {
     idle: ["Waiting for a request", "The model is loaded and ready. Nothing is being generated right now."],
@@ -79,6 +80,7 @@
     renderLive(s);
     renderScore(s);
     renderStats(s);
+    renderHealth(s);
     TM.renderThroughputChart(s);
     TM.renderGpuChart(s);
     renderSystemChart(s);
@@ -145,6 +147,24 @@
     return '<div class="stat"><div class="k">' + TM.icon(icon) + "<span>" + k + '</span></div><div class="v">' + v + (unit ? "<small>" + unit + "</small>" : "") + "</div>" +
       (pct != null ? '<div class="bar ' + (barCls || barClass(pct)) + '"><i style="width:' + Math.max(0, Math.min(100, pct)).toFixed(1) + '%"></i></div>' : "") +
       (subLeft || subRight ? '<div class="s"><span>' + (subLeft || "") + "</span><span>" + (subRight || "") + "</span></div>" : "") + "</div>";
+  }
+
+  function renderHealth(s) {
+    const h = s.health;
+    const wrap = TM.el("healthCard");
+    if (!wrap) return;
+    if (!h || !h.checks) {
+      TM.setHTML(wrap, '<div class="card-h"><span class="ico">' + TM.icon("check") + '</span><h3>' + esc(t("Stack health")) + '</h3></div><div class="hint">' + esc(t("Health summary is not available from this server version.")) + "</div>");
+      return;
+    }
+    const pill = h.score >= 90 ? "on" : h.score >= 55 ? "warn" : "off";
+    let html = '<div class="card-h"><span class="ico">' + TM.icon("check") + '</span><h3>' + esc(t("Stack health")) + '</h3><div class="r"><span class="pill ' + pill + '">' + esc(t(h.grade)) + " · " + h.score + '/100</span><button class="btn sm" data-action="copy-diagnostics">' + TM.icon("copy") + esc(t("Copy diagnostics")) + "</button></div></div>";
+    const meta = { ok: ["green", "check"], warn: ["amber", "alert"], bad: ["red", "x"], info: ["", "info"] };
+    html += '<div class="health-grid">' + h.checks.map((c) => {
+      const m = meta[c.status] || meta.info;
+      return '<div class="health-row"><span class="health-dot ' + esc(c.status) + '"></span><div class="health-main"><b>' + esc(t(c.label)) + "</b>" + (c.hint ? '<span class="hint">' + esc(c.hint) + "</span>" : "") + '</div><span class="tag ' + m[0] + '">' + esc(c.value) + "</span></div>";
+    }).join("") + "</div>";
+    TM.setHTML(wrap, html);
   }
 
   function renderStats(s) {
@@ -324,7 +344,9 @@
   function renderTests(s) {
     const tests = (s.last_tests || []).slice().reverse();
     const busy = TM.state.busy === "speedtest";
-    let html = '<div class="card-h"><span class="ico">' + TM.icon("bolt") + '</span><h3>Speed tests</h3><div class="r"><span class="muted">' + (tests.length ? "latest first" : "") + '</span><button class="btn sm primary' + (busy ? " busy" : "") + '" data-action="quick-test">' + (busy ? "" : TM.icon("bolt")) + (busy ? "Running…" : "Run speed test") + "</button></div></div>";
+    let html = '<div class="card-h"><span class="ico">' + TM.icon("bolt") + '</span><h3>' + esc(t("Speed tests")) + '</h3><div class="r"><span class="muted">' + (tests.length ? esc(t("latest first")) : "") + '</span>' +
+      (tests.length ? '<button class="btn sm" data-action="receipt-copy" title="' + esc(t("Copy the latest result as a Markdown receipt")) + '">' + TM.icon("copy") + esc(t("Receipt")) + '</button><button class="btn sm" data-action="receipt-save" title="' + esc(t("Download the latest result as an SVG card")) + '">' + TM.icon("download") + esc(t("Card")) + "</button>" : "") +
+      '<button class="btn sm primary' + (busy ? " busy" : "") + '" data-action="quick-test">' + (busy ? "" : TM.icon("bolt")) + (busy ? esc(t("Running…")) : esc(t("Run speed test"))) + "</button></div></div>";
     if (!tests.length) {
       html += '<div class="hint">No speed test yet. The test sends one short prompt (160 output tokens by default) and reports output tokens per second. The first run after loading a model includes load time and is tagged <span class="tag amber">cold</span>.</div>';
       TM.setHTML("testsCard", html);

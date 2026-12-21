@@ -38,10 +38,11 @@ if str(APP_DIR) not in sys.path:
 
 import advisor  # noqa: E402
 import collectors as c  # noqa: E402
+import insight  # noqa: E402
 import launcher  # noqa: E402
 
 APP_NAME = "Token Monitor"
-APP_VERSION = "1.0.2"
+APP_VERSION = "1.1.0"
 STATIC_DIR = APP_DIR / "static"
 IS_WIN = os.name == "nt"
 IS_MAC = sys.platform == "darwin"
@@ -293,7 +294,7 @@ class Monitor:
             self.launched["running"] = True
 
         binary = launcher.find_llama_server()
-        return {
+        snap = {
             "app": {"name": APP_NAME, "version": APP_VERSION},
             "ts": now,
             "uptime_s": int(time.time() - _PROCESS_START),
@@ -321,6 +322,8 @@ class Monitor:
             "restart_note": self.restart_note,
             "launcher": {"binary": binary, "launched": self.launched},
         }
+        snap["health"] = insight.health(snap)
+        return snap
 
     def snapshot(self, timeout=8.0):
         if not self._first_sample.wait(timeout):
@@ -395,6 +398,25 @@ class Monitor:
         self.tests.append(result)
         _save_speed_tests(self.tests)
         return result
+
+    def receipt(self, index=0, fmt="md"):
+        """Shareable receipt for a saved speed test (0 = latest). Returns (body, content_type)."""
+        tests = list(self.tests)
+        if not tests:
+            raise RuntimeError("no speed test yet: run one on the Dashboard first")
+        try:
+            index = int(index)
+        except (TypeError, ValueError):
+            raise ValueError("index must be a whole number")
+        if index < 0 or index >= len(tests):
+            raise ValueError(f"index out of range (0-{len(tests) - 1}, 0 = latest)")
+        test = tests[-1 - index]
+        snap = self.snapshot()
+        if fmt == "svg":
+            return insight.receipt_svg(test, snap), "image/svg+xml; charset=utf-8"
+        if fmt == "md":
+            return insight.receipt_markdown(test, snap), "text/plain; charset=utf-8"
+        raise ValueError("format must be md or svg")
 
     def load_model(self, model):
         if not model:
@@ -895,6 +917,13 @@ def make_handler(monitor: Monitor):
                                        "report": snap}, indent=2).encode("utf-8")
                     return self._send_bytes(body, "application/json", 200,
                                             {"Content-Disposition": 'attachment; filename="token-monitor-report.json"'})
+                if path == "/api/receipt":
+                    fmt = (qs.get("format", ["md"])[0] or "md").lower()
+                    try:
+                        body, ctype = monitor.receipt(qs.get("index", ["0"])[0], fmt)
+                    except (ValueError, RuntimeError) as e:
+                        return self._error(e, 400)
+                    return self._send_bytes(body.encode("utf-8"), ctype)
                 if path == "/api/launcher/scan":
                     refresh = qs.get("refresh", ["0"])[0] in ("1", "true")
                     return self._json(monitor.launcher_scan(refresh=refresh))

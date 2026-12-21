@@ -80,6 +80,7 @@
           <div class="card" id="scoreCard"></div>
         </div>
         <div class="stats mt" id="statTiles"></div>
+        <div class="card mt" id="healthCard"></div>
         <div class="grid g-charts mt">
           <div class="card" id="chartThroughput"></div>
           <div class="card" id="chartVram"></div>
@@ -104,6 +105,7 @@
             <p>Chat with the loaded model through the dashboard. Tokens stream straight from llama.cpp, so you can watch the real speed as it writes.</p>
           </div>
           <div class="actions">
+            <button class="btn sm" data-action="chat-export"><span data-ico="download"></span>Export chat</button>
             <button class="btn sm" data-action="chat-clear"><span data-ico="trash"></span>New chat</button>
           </div>
         </div>
@@ -176,6 +178,7 @@
         </div>
         <div class="card" id="modelsAdvertised"></div>
         <div class="mt" id="modelsRouter"></div>
+        <div class="card mt" id="modelNotes"></div>
         <div class="card mt" id="modelsProcs"></div>
       </section>
 

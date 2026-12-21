@@ -13,11 +13,11 @@ Token Monitor is a local-first control centre for [llama.cpp](https://github.com
 
 | Area | What it does |
 | --- | --- |
-| **Dashboard** | Live tokens/s, prompt speed, decoded tokens and slot state; GPU memory, utilisation, temperature, power and fan; system RAM, CPU, disk, context window, KV cache and model type; charts over time for throughput, GPU, VRAM, RAM/CPU and temperature; hardware-aware tuning score; speed tests; JSON report export. |
-| **Playground** | Stream replies straight from the loaded model through the dashboard. See first-token latency, tokens/s, token counts and live server state while it writes. Stop a reply mid-stream, ask for a `max_tokens` budget, change temperature or model. |
+| **Dashboard** | Live tokens/s, prompt speed, decoded tokens and slot state; GPU memory, utilisation, temperature, power and fan; system RAM, CPU, disk, context window, KV cache and model type; charts over time for throughput, GPU, VRAM, RAM/CPU and temperature; hardware-aware tuning score; a stack-health board with a copyable diagnostics block; speed tests with shareable Markdown receipts and SVG cards; JSON report export. |
+| **Playground** | Stream replies straight from the loaded model through the dashboard. See first-token latency, tokens/s, token counts and live server state while it writes. Stop a reply mid-stream, ask for a `max_tokens` budget, change temperature or model, keep prompts on a shelf and export the conversation as Markdown or JSON. |
 | **Tune & optimise** | Reads the real GGUF metadata (layers, attention-layer count, expert layout, per-layer tensor sizes) and the VRAM that is actually free right now. Estimates model + KV cache + projector VRAM for any context size and KV type, explains which expert layers fit on the GPU, and suggests ready-made presets: Speed, Everyday, Long context, Maximum window. With a llama.cpp router preset file, one click writes the chosen values to that model's section (timestamped `.bak` backup first) and restarts the router; backups and diffs are shown. |
 | **Launcher** | Finds `llama-server` and your GGUF files, builds and previews the exact command line, suggests context / KV cache / `--n-cpu-moe` / threads for the picked model, supports `mmproj` vision projectors and extra arguments, starts and stops the server, and shows its log. |
-| **Models & router** | Advertised models from the server, loaded worker details, detected command-line flags, discovered router preset files and their sections. |
+| **Models & router** | Advertised models from the server, loaded worker details, detected command-line flags, discovered router preset files and their sections, plus a per-model notebook whose notes stay in the browser. |
 | **Help & guide** | Walkthrough cards plus a collapsible reference: how local models work, VRAM vs RAM, context and KV cache, MoE offload, tuning, what every number means, troubleshooting, router presets, phone/PWA install, privacy and safety. |
 
 The UI is available on every screen: desktop sidebar, mobile bottom bar, keyboard shortcuts (`g` then `1`–`6` to switch views, `r` to refresh, `s` for a quick speed test on the dashboard).
@@ -44,7 +44,7 @@ chmod +x start-token-monitor.sh
 python3 token_monitor.py
 ```
 
-The dashboard opens at **http://127.0.0.1:8090** and watches **http://127.0.0.1:8080** by default. Its own state (history, chat, speed tests) is kept in memory only.
+The dashboard opens at **http://127.0.0.1:8090** and watches **http://127.0.0.1:8080** by default. Its own state (history, chat) is kept in memory; speed-test results persist in the user state folder (`speed-tests.json`) so they survive restarts.
 
 If llama.cpp is still loading a model, the dashboard waits and picks it up as soon as `/v1/models` answers.
 
@@ -88,7 +88,7 @@ Then open `http://<your-computer-LAN-ip>:8090` on the phone (same Wi-Fi). Use th
 
 ## Languages
 
-The top bar has a language picker: English, Simplified Chinese (简体中文), Spanish and Japanese. Navigation, headings, buttons and labels are translated; the technical guide body and model replies stay in the language they were written in. To add a language, add a dictionary to `DICTS` in `static/js/i18n.js` (English strings are the keys) and list it in `LANGUAGES`; anything untranslated falls back to English.
+The top bar has a language picker: English, Simplified Chinese (简体中文), Spanish, Japanese, German, French, Portuguese (Brazil) and Korean. Navigation, headings, buttons and labels are translated; the technical guide body and model replies stay in the language they were written in. To add a language, add a dictionary to `DICTS` in `static/js/i18n.js` (English strings are the keys) and list it in `LANGUAGES`; anything untranslated falls back to English.
 
 ## The tabs in detail
 
@@ -99,6 +99,8 @@ The top bar has a language picker: English, Simplified Chinese (简体中文), S
 - **Stat cards**: GPU memory, GPU load, RAM, CPU, context window, KV cache size/type, model architecture/quantisation, disk.
 - **Throughput over time** chart with tabs (Generation / Prompt / Both); **GPU telemetry** chart with tabs (VRAM / Load / Temp); **System** chart for RAM and CPU. Hover or tap a chart for exact values at that moment; arrows and Home/End keys move through history.
 - **Quick speed test**: sends a small deterministic request through the server and records cold/warm tokens/s in a table (saved to disk, so the history survives restarts, and included in the exported report).
+- **Receipt / Card**: turn the latest speed test into a Markdown receipt (copied to the clipboard, ready for an issue or chat) or a 1200×630 SVG card with the model, settings and hardware.
+- **Stack health**: one board that checks the server, loaded model, VRAM headroom, GPU temperature, RAM, disk, power plan, router presets and tuning score, with a **Copy diagnostics** button for support threads.
 - **Export report**: downloads a JSON file with the current snapshot, hardware, advisor breakdown, history and test results.
 
 History keeps the last 300 samples (5 minutes at one sample per second, the UI polls every second).
@@ -110,6 +112,7 @@ Type a prompt, pick the model (when the server advertises several) and send. The
 - Replies appear token by token; the stats bar shows first-token latency, elapsed time and tokens/s.
 - `Enter` sends, `Shift+Enter` adds a new line; **Stop** cancels the reply.
 - **Prompt shelf**: tap **+ Save prompt** to keep the current text, tap a saved chip to load it again, tap its × to remove it. Prompts stay in this browser (`localStorage`), never on the server.
+- **Export chat**: downloads the conversation as Markdown or JSON, including tokens/s and latency per reply.
 - The side panel shows the loaded model, context, KV cache estimate and live server state.
 - If another request is already using the single slot, the status bar says the model is busy and your message runs next.
 - Conversation history lives only in the page (cleared on **New chat** or reload). No prompts are stored on disk or sent anywhere except your local llama.cpp server.
@@ -135,13 +138,13 @@ Tuning always involves trade-offs. Larger context and `f16` KV caches need much 
 
 1. Token Monitor locates `llama-server` (`TOKEN_MONITOR_LLAMA_BIN`, `PATH`, common install folders, or next to a running server). You can type or paste another path.
 2. It scans common model folders (`.gguf`), plus any `--models-dir`. Pick a model or browse manually.
-3. Build a command: port, context size, KV cache type, threads, `n-cpu-moe` (MoE models only), an optional `mmproj` vision projector, alias and extra arguments. **Suggest settings** picks context/KV/expert offload/threads that fit your GPU and RAM, using the real GGUF layout.
+3. Build a command: port, context size, KV cache type, threads, `n-cpu-moe` (MoE models only), an optional `mmproj` vision projector, alias and extra arguments. **Suggest settings** picks context/KV/expert offload/threads that fit your GPU and RAM, using the real GGUF layout. **Quick profiles** (Chat 32k, Code 64k, Long docs 128k, Maximum 256k) set context and KV cache in one tap.
 
 The command preview updates live. Starting runs the local binary directly (argument list, no shell); stopping only stops a process this dashboard launched. The launcher log shows the server's output. Note: llama.cpp also has an `llama-launch`/`llama-server` model-loading mode of its own; Token Monitor's launcher is intended for simple single-model runs and does not replace a supervised service.
 
 ### Models & router
 
-Lists the models the server advertises (`/v1/models`), the loaded worker (port, alias, context, build, flags detected from its command line) and router preset sections if an INI is present.
+Lists the models the server advertises (`/v1/models`), the loaded worker (port, alias, context, build, flags detected from its command line) and router preset sections if an INI is present. The **Model notebook** below keeps a short note per model (best preset, what it is good for) in this browser's `localStorage`.
 
 ### Help & guide
 
@@ -194,12 +197,14 @@ If the router is running under a service manager or another user, automatic rest
 
 ```text
 token_monitor.py      entry point, HTTP server, API routes, streaming proxy, Monitor state
+insight.py            stack-health checks and shareable speed-test receipts (Markdown + SVG)
 collectors.py         hardware / llama.cpp / process / GGUF metadata collectors (stdlib + optional psutil)
 advisor.py            INI read/write helpers, VRAM and KV estimates, recommendations, presets
 launcher.py           find llama-server, scan GGUF models, build commands, start/stop
 static/index.html     single-page shell (all views)
 static/css/app.css    responsive theme (desktop sidebar, mobile bottom bar)
 static/js/core.js     namespace, formatters, icons, API helper, toasts, modals
+static/js/i18n.js     language picker and dictionaries (8 languages)
 static/js/charts.js   dependency-free SVG charts, tooltips, ring gauge
 static/js/views.js    Dashboard + Tune renderers
 static/js/views2.js   Playground + Launcher + Models renderers
@@ -216,11 +221,11 @@ No build step. Edit files and reload the browser; the server serves `static/` fr
 
 ```sh
 python -m unittest discover -s tests -v
-python -m py_compile token_monitor.py collectors.py advisor.py launcher.py
-node --check static/js/app.js   # and core.js, charts.js, views.js, views2.js, sw.js
+python -m py_compile token_monitor.py collectors.py advisor.py launcher.py insight.py
+node --check static/js/app.js   # and core.js, i18n.js, charts.js, views.js, views2.js, sw.js
 ```
 
-The unit tests cover KV/VRAM math, INI editing with backups, flag parsing, launcher command building and validation. The browser UI and streaming chat were additionally smoke-tested with Playwright against a mock server and a real `llama-server` running a tiny CPU model. To try the UI without a GPU, point the dashboard at any small CPU `llama-server` instance, for example:
+The unit tests cover KV/VRAM math, INI editing with backups, flag parsing, launcher command building and validation, stack-health scoring and receipt rendering (including SVG escaping). The browser UI and streaming chat were additionally smoke-tested with Playwright against a mock server and a real `llama-server` running a tiny CPU model. To try the UI without a GPU, point the dashboard at any small CPU `llama-server` instance, for example:
 
 ```sh
 llama-server -m tiny-model.gguf --host 127.0.0.1 --port 8092 -c 4096 -ngl 0
@@ -240,6 +245,7 @@ python token_monitor.py --url http://127.0.0.1:8092 --no-browser
 | GET | `/api/launcher/log?lines=80` | Tail of the launcher-started server log. |
 | GET | `/api/help` | Runtime info for the Help page (version, platform, bind address, LAN flag). |
 | GET | `/api/report` | Downloadable JSON report. |
+| GET | `/api/receipt?format=md\|svg&index=0` | Shareable speed-test receipt (Markdown) or social card (SVG); `index` 0 is the latest test. |
 | POST | `/api/chat` | SSE proxy to `/v1/chat/completions`. |
 | POST | `/api/speedtest` | Run a short generation speed test. |
 | POST | `/api/load` / `/api/unload` | Ask a router-mode server to load a model (a one-token request dispatches it) / stop the current router worker and free its VRAM. |

@@ -1,12 +1,13 @@
 /* Token Monitor service worker: caches the app shell so the UI opens instantly
    and still loads when the local server is briefly restarting. API calls are
    never cached: telemetry must always be live. */
-const VERSION = "tm-v1.0.2";
+const VERSION = "tm-v1.1.0";
 const SHELL = [
   "/",
   "/index.html",
   "/css/app.css",
   "/js/core.js",
+  "/js/i18n.js",
   "/js/charts.js",
   "/js/views.js",
   "/js/views2.js",

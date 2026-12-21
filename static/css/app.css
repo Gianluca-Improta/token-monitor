@@ -471,3 +471,32 @@ select option { background: #0d1628; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }
 }
+
+/* ---------------- stack health board ---------------- */
+.health-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px 14px; }
+.health-row { display: flex; align-items: flex-start; gap: 9px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 10px; background: rgba(8, 13, 25, .45); min-width: 0; }
+.health-dot { width: 9px; height: 9px; border-radius: 50%; margin-top: 4px; flex: 0 0 9px; background: var(--muted); }
+.health-dot.ok { background: var(--green); }
+.health-dot.warn { background: var(--amber); }
+.health-dot.bad { background: var(--red); }
+.health-dot.info { background: var(--muted); }
+.health-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.health-main b { font-size: 12.5px; }
+.health-main .hint { font-size: 11.5px; }
+.health-row .tag { white-space: nowrap; }
+@media (max-width: 760px) { .health-grid { grid-template-columns: 1fr; } }
+
+/* ---------------- model notebook ---------------- */
+.note-list { display: flex; flex-direction: column; gap: 7px; }
+.note-row { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+.note-name { flex: 0 0 190px; min-width: 120px; display: flex; flex-direction: column; gap: 3px; }
+.note-name b { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.note-name span { display: flex; gap: 4px; flex-wrap: wrap; }
+.note-input { flex: 1; min-width: 180px; }
+.note-row .btn.icon { flex: 0 0 auto; }
+@media (max-width: 760px) { .note-name { flex-basis: 100%; } }
+
+/* ---------------- quick profile chips ---------------- */
+.chip-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+button.chip { cursor: pointer; font-family: inherit; }
+button.chip:hover { border-color: var(--accent); color: var(--fg); }
