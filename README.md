@@ -1,11 +1,11 @@
 # Token Monitor — a llama.cpp control centre in your browser
 
-Token Monitor is a local-first control centre for [llama.cpp](https://github.com/ggml-org/llama.cpp). It watches your running server (single model or router mode), explains what your hardware can really run, lets you tune it safely, chat with the loaded model, and launch other GGUF models — all from one Python file with zero third-party dependencies, served as a mobile-friendly, installable PWA.
+Token Monitor is a local-first control centre for [llama.cpp](https://github.com/ggml-org/llama.cpp). It watches your running server (single model or router mode), explains what your hardware can really run, lets you tune it safely, chat with the loaded model, and launch other GGUF models — all from a small Python standard-library backend that serves a single-file vanilla HTML/JS dashboard with no third-party frameworks, as a mobile-friendly, installable PWA.
 
-- **Zero dependencies** — Python standard library on the backend, vanilla JS/CSS/SVG on the frontend (no CDN, no build step, no npm).
+- **Zero dependencies** — Python standard library on the backend, vanilla JS/CSS/SVG on the frontend (no CDN, no framework, no npm). The server folds the whole UI into **one HTML file** at runtime, sent gzipped with a strict Content-Security-Policy.
 - **Works with what you have** — full telemetry on NVIDIA GPUs via `nvidia-smi`; CPU, RAM, disk and model data everywhere else. Any llama.cpp build with OpenAI-compatible endpoints works.
-- **Local by default** — binds `127.0.0.1:8090`, never sends telemetry anywhere, talks only to your local llama.cpp server.
-- **Mobile + desktop** — sidebar on desktop, bottom navigation on phones, installable as a PWA, and caches the app shell for instant loads.
+- **Local by default** — binds `127.0.0.1:8090`, never sends telemetry anywhere, talks only to your local llama.cpp server; optional `--token` protects LAN mode.
+- **Mobile + touch + desktop** — sidebar on desktop, bottom bar on phones, swipe between tabs, touch-friendly targets, pinch zoom plus an in-app zoom control, installable PWA shell.
 
 ![Token Monitor dashboard](docs/screenshot-dashboard.png)
 
@@ -65,6 +65,8 @@ python token_monitor.py [--port 8090] [--host 127.0.0.1]
 | `--router-ini` | `TOKEN_MONITOR_ROUTER_INI` | auto-detected | Router preset INI. Detected from the running router's `--models-preset` flag when omitted. |
 | `--models-dir` | `TOKEN_MONITOR_MODEL_DIRS` | common folders | Extra folder to scan for `.gguf` files (repeatable). |
 | `--allow-lan-actions` | `TOKEN_MONITOR_ALLOW_LAN_ACTIONS` | off | Allow other devices to run control actions when bound to the LAN. Chat and read-only views always work. |
+| `--token` | `TOKEN_MONITOR_TOKEN` | off | Require an access token. Open `http://<host>/?token=<value>` once in each browser to set an HttpOnly cookie; scripts can send `Authorization: Bearer <value>`. |
+| `--write-single FILE` | — | — | Write the self-contained single-file HTML app to `FILE` and exit (no server started). |
 | `--no-browser` | — | off | Do not open a browser tab on startup. |
 
 Environment variables are read once at startup; command-line flags win.
@@ -81,9 +83,10 @@ Then open `http://<your-computer-LAN-ip>:8090` on the phone (same Wi-Fi). Use th
 
 <img src="docs/screenshot-mobile.png" alt="Token Monitor on a phone" width="300">
 
-- The responsive layout switches to a bottom navigation bar and touch-friendly controls under 960 px.
+- The responsive layout switches to a bottom navigation bar and touch-friendly (42 px+) controls under 960 px, respects notch/safe areas, keeps the Chat input above the on-screen keyboard with `100dvh` + `visualViewport`, and opens dialogs as bottom sheets.
+- **Touch gestures:** swipe left or right on a page (not on charts, text boxes or horizontal scrollers) to move between tabs; tap or drag a chart to read exact values (the readout stays for a few seconds after lifting); pinch to zoom the page at any time, or use the **Zoom** row in the layout panel (90–150%, remembered per browser). Inputs use 16 px text on phones so iOS does not jump-zoom when you focus them.
 - **True PWA install** (standalone window, service worker caching) needs a *secure context*: `http://localhost` / `http://127.0.0.1` on the computer itself, or HTTPS. Plain `http://<LAN-IP>` is served and usable, but browsers won't register the service worker or offer full install.
-- There is **no login**. Only enable `--host 0.0.0.0` on a trusted private network, and never expose the port to the internet. Requests are checked against the bind host and private LAN ranges.
+- **No login by default.** Only enable `--host 0.0.0.0` on a trusted private network, and never expose the port to the internet. Requests are checked against the bind host and private LAN ranges. On shared Wi-Fi add `--token <secret>` (or `TOKEN_MONITOR_TOKEN`) and open `http://<PC-IP>:8090/?token=<secret>` once on each device; it sets a SameSite=Strict HttpOnly cookie and strips the token from the address.
 - **Control actions are off for other devices by default**: load, unload, applying router presets and starting/stopping the launcher are accepted only from the computer itself unless you add `--allow-lan-actions`. Chat and the read-only views keep working from the phone.
 
 ## Languages
@@ -97,9 +100,10 @@ The tune button in the top bar opens the layout panel:
 - **Mode** - Simple hides the advanced charts, process and system cards; Advanced shows everything.
 - **Density** - Compact, Comfortable or Large changes card padding and type size.
 - **Width** - Contained, Wide or Full uses the screen you have.
+- **Zoom** - 90%, 100%, 115%, 130% or 150% scales the whole interface (phone and desktop). Browser pinch zoom keeps working too.
 - **Cards** - move each dashboard card up or down, or hide it.
 
-Everything is stored in the browser (`localStorage`), not on the server. A first visit starts the tour; **Help -> Take the tour** runs it again.
+Everything is stored in the browser (`localStorage`), not on the server. A first visit starts the tour; **Help -> Take the tour** runs it again. Phones also support swipe left/right between tabs.
 
 ## The tabs in detail
 
@@ -202,7 +206,7 @@ If the router is running under a service manager or another user, automatic rest
 ## PWA and offline behaviour
 
 - `static/manifest.webmanifest` + `static/icons/*` make the app installable.
-- `static/sw.js` precaches the app shell (HTML, CSS, JS, manifest, icons) and serves network-first with cache fallback. It never caches `/api/*`: telemetry is always live, and when the local server stops the UI still opens and tells you it is offline.
+- `static/sw.js` precaches the app shell (`/` single-file HTML, manifest, icons) and serves network-first with cache fallback. It never caches `/api/*`: telemetry is always live, and when the local server stops the UI still opens and tells you it is offline.
 - On `http://127.0.0.1` and `http://localhost` (and any HTTPS deployment), browsers register the service worker and offer installation. Over plain HTTP on a LAN IP, the UI works responsively but installation/service worker are browser-restricted.
 - External fonts, CDNs, analytics and trackers: none.
 
@@ -210,19 +214,21 @@ If the router is running under a service manager or another user, automatic rest
 
 ```text
 token_monitor.py      entry point, HTTP server, API routes, streaming proxy, Monitor state
+webapp.py             single-file HTML bundler, gzip, CSP/security headers, token + origin checks
 insight.py            stack-health checks and shareable speed-test receipts (Markdown + SVG)
 setup.py              first-run detection: llama.cpp, models, hardware size hint, AI apps
 collectors.py         hardware / llama.cpp / process / GGUF metadata collectors (stdlib + optional psutil)
 advisor.py            INI read/write helpers, VRAM and KV estimates, recommendations, presets
 launcher.py           find llama-server, scan GGUF models, build commands, start/stop
-static/index.html     single-page shell (all views)
-static/css/app.css    responsive theme (desktop sidebar, mobile bottom bar)
+static/index.html     shell template (all views, inline styles, local scripts)
+static/css/app.css    responsive theme (desktop sidebar, mobile bottom bar, touch, zoom)
 static/js/core.js     namespace, formatters, icons, API helper, toasts, modals
 static/js/i18n.js     language picker and dictionaries (8 languages)
-static/js/charts.js   dependency-free SVG charts, tooltips, ring gauge
+static/js/charts.js   dependency-free SVG charts, touch/hover tooltips, ring gauge
 static/js/views.js    Dashboard + Tune renderers
 static/js/views2.js   Playground + Launcher + Models renderers
-static/js/layout.js   density/width/mode controls, card order, first-time tour
+static/js/layout.js   density/width/mode/zoom controls, card order, first-time tour
+static/js/mobile.js   swipe navigation, keyboard-aware viewport, chat focus scroll
 static/js/app.js      routing, polling, chat streaming, actions, PWA boot
 static/sw.js          service worker (app shell cache)
 static/manifest.webmanifest
@@ -232,15 +238,19 @@ tests/test_core.py    unit + integration tests (stdlib unittest)
 
 ## Development and tests
 
-No build step. Edit files and reload the browser; the server serves `static/` from disk on every request.
+No build step. Edit the source files and reload; the server rebuilds the single-file HTML whenever a source file changes. To save a copy of the self-contained page:
 
 ```sh
-python -m unittest discover -s tests -v
-python -m py_compile token_monitor.py collectors.py advisor.py launcher.py insight.py setup.py
-node --check static/js/app.js   # and core.js, i18n.js, charts.js, views.js, views2.js, layout.js, sw.js
+python token_monitor.py --write-single token-monitor.html
 ```
 
-The unit tests cover KV/VRAM math, INI editing with backups, flag parsing, launcher command building and validation, stack-health scoring, receipt rendering (including SVG escaping), slot cache counters and first-run setup detection. The browser UI and streaming chat were additionally smoke-tested with Playwright against a mock server and a real `llama-server` running a tiny CPU model. To try the UI without a GPU, point the dashboard at any small CPU `llama-server` instance, for example:
+```sh
+python -m pytest tests -q
+python -m py_compile token_monitor.py webapp.py collectors.py advisor.py launcher.py insight.py setup.py
+node --check static/js/app.js   # and core.js, i18n.js, charts.js, views.js, views2.js, layout.js, mobile.js, sw.js
+```
+
+The tests cover KV/VRAM math, INI editing with backups, flag parsing, launcher command building and validation, stack-health scoring, receipt rendering (including SVG escaping), slot cache counters, first-run setup detection, single-file bundling + CSP hash matching, origin/token helpers and live HTTP checks (security headers, gzip, same-origin POST, token cookie/bearer). The browser UI and streaming chat were additionally smoke-tested with Playwright against a mock server and a real `llama-server` running a tiny CPU model. To try the UI without a GPU, point the dashboard at any small CPU `llama-server` instance, for example:
 
 ```sh
 llama-server -m tiny-model.gguf --host 127.0.0.1 --port 8092 -c 4096 -ngl 0
@@ -275,8 +285,11 @@ All POST bodies are JSON. Errors come back as `{"error": "..."}` with an appropr
 
 ## Security and privacy
 
-- Local-only by default; no accounts, no cloud calls, no analytics.
-- The dashboard is a local control surface, not a hardened multi-user service. Only use `--host 0.0.0.0` on a trusted LAN.
+- Local-only by default; no accounts, no cloud calls, no analytics. The frontend is one self-contained HTML file with no third-party frameworks, CDNs or web fonts.
+- **Strict CSP** on the page: only the inline app script (pinned by SHA-256 hash) may run; `default-src 'none'`, `object-src 'none'`, `frame-ancestors 'none'`, `base-uri 'none'`, `form-action 'none'`. Plus `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, a restrictive `Permissions-Policy` and cross-origin isolation headers (`COOP`/`CORP`).
+- **Request guards**: Host header must be loopback or a private LAN address (DNS-rebinding guard, now IPv6-safe); POSTs from a foreign `Origin`/`Sec-Fetch-Site` are refused; JSON body size is capped at 1 MB and `Content-Length` is validated; static paths are confined to `static/`.
+- **LAN token (optional)**: `--token` / `TOKEN_MONITOR_TOKEN` requires a token on every page/API request. The browser gets an HttpOnly SameSite=Strict cookie after opening `/?token=<value>` once; scripts can send `Authorization: Bearer <value>` or `X-Token`. Tokens are compared as SHA-256 digests in constant time. Off by default.
+- The dashboard is a local control surface, not a hardened multi-user service. Only use `--host 0.0.0.0` on a trusted LAN, add `--token` on shared networks, and never expose the port to the internet.
 - The Launcher only starts local executables chosen in the UI and only stops processes it started itself.
 - Tuning only edits whitelisted keys in a router INI after validation, with a backup.
 - Never put secrets in prompts you share publicly; chat history stays in your browser tab and is not saved to disk.

@@ -131,16 +131,37 @@
   function copyText(text) {
     if (!text) return;
     const done = () => TM.toast("Copied to clipboard", "ok", 1800);
-    if (navigator.clipboard && navigator.clipboard.writeText) {
+    if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext) {
       navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
     } else fallbackCopy(text, done);
   }
   function fallbackCopy(text, done) {
+    // Works on plain HTTP LAN addresses where the Clipboard API is unavailable.
     const ta = document.createElement("textarea");
-    ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
-    document.body.appendChild(ta); ta.select();
-    try { document.execCommand("copy"); done(); } catch (e) { TM.toast("Could not copy", "err"); }
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.cssText = "position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;font-size:16px";
+    document.body.appendChild(ta);
+    ta.focus(); ta.select();
+    try { ta.setSelectionRange(0, text.length); } catch (e) { /* ignore */ }
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
     ta.remove();
+    if (ok) { done(); return; }
+    // Last resort: show the text selected in a modal so the user can press Ctrl+C.
+    TM.modal({
+      title: "Copy manually",
+      html: '<p class="hint" style="margin:0 0 8px">This browser blocked automatic copying. The text is selected below: press Ctrl+C (or Cmd+C).</p>' +
+        '<textarea id="manualCopyBox" rows="6" readonly style="width:100%;box-sizing:border-box;font-size:16px;padding:8px;border-radius:8px;border:1px solid var(--line2);background:var(--panel-solid);color:var(--fg)"></textarea>',
+      cancelText: "Close", okText: "Done",
+      onOk: () => true,
+    });
+    const box = document.getElementById("manualCopyBox");
+    if (box) {
+      box.value = text;
+      box.focus(); box.select();
+      try { box.setSelectionRange(0, text.length); } catch (e) { /* ignore */ }
+    }
   }
   function withBusy(key, fn) {
     if (busy[key]) return Promise.resolve();

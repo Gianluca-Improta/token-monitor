@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#070b14">
 <meta name="description" content="Token Monitor: live telemetry, charts over time, tuning advisor, playground and launcher for local llama.cpp models.">
 <meta name="mobile-web-app-capable" content="yes">
@@ -114,7 +115,7 @@
             <div class="chat-log" id="chatLog"></div>
             <div class="prompt-shelf" id="promptShelf" aria-label="Saved prompts"></div>
             <div class="chat-compose">
-              <textarea id="chatInput" rows="1" placeholder="Ask the model something…  (Enter to send, Shift+Enter for a new line)"></textarea>
+              <textarea id="chatInput" rows="1" placeholder="Ask the model something…  (Enter to send, Shift+Enter for a new line)" enterkeyhint="send" autocomplete="off" autocapitalize="sentences" spellcheck="true"></textarea>
               <button class="btn primary" id="chatSend" data-action="chat-send"><span data-ico="send"></span>Send</button>
               <button class="btn danger hidden" id="chatStop" data-action="chat-stop"><span data-ico="stop"></span>Stop</button>
             </div>
@@ -253,8 +254,8 @@ Linux:    brew install llama.cpp  (or download a release)</div></div></div>
                 <ul>
                   <li>Start the dashboard with <span class="mono">python token_monitor.py --host 0.0.0.0</span>.</li>
                   <li>Find your PC's LAN IP (<span class="mono">ipconfig</span> on Windows, <span class="mono">ifconfig</span> / <span class="mono">ip addr</span> elsewhere) and open <span class="mono">http://&lt;PC-IP&gt;:8090</span> on the phone.</li>
-                  <li>The layout switches to a mobile bottom navigation bar automatically. Add it to your home screen for a full-screen app; on Android Chrome, “Install” may only appear over HTTPS or localhost, in which case “Add to Home screen” still works as a shortcut.</li>
-                  <li><span class="mono">--host 0.0.0.0</span> exposes the dashboard to your local network only. Only use it on networks you trust, and stop it when you are done.</li>
+                  <li>The layout switches to a mobile bottom navigation bar automatically. On a phone you can swipe left/right anywhere on a page (not on a chart or text box) to move between tabs, pinch to zoom, or pick a zoom level from the layout button. Add it to your home screen for a full-screen app; on Android Chrome, “Install” may only appear over HTTPS or localhost, in which case “Add to Home screen” still works as a shortcut.</li>
+                  <li><span class="mono">--host 0.0.0.0</span> exposes the dashboard to your local network only. Only use it on networks you trust, and stop it when you are done. On shared Wi-Fi, add <span class="mono">--token &lt;secret&gt;</span> (or set <span class="mono">TOKEN_MONITOR_TOKEN</span>) and open <span class="mono">http://&lt;PC-IP&gt;:8090/?token=&lt;secret&gt;</span> once on each device.</li>
                 </ul>
               </div></details>
               <details class="accordion"><summary>Troubleshooting</summary><div class="body">
@@ -269,6 +270,7 @@ Linux:    brew install llama.cpp  (or download a release)</div></div></div>
               </div></details>
               <details class="accordion"><summary>Privacy &amp; safety</summary><div class="body">
                 <p>Everything runs on this computer. The server binds to <span class="mono">127.0.0.1</span> by default, makes no outbound calls except to your local llama.cpp URL, has no accounts, no telemetry and no analytics. Prompts typed in the Playground go only to your local model. Reports are exported in the browser.</p>
+                <p>The interface is one self-contained HTML file built from plain HTML, CSS and JavaScript at startup: no React, Vue, jQuery, Tailwind, CDN or external font. It ships with a strict Content-Security-Policy, refuses cross-origin control requests, and can require an access token on LAN mode with <span class="mono">--token</span>.</p>
                 <p>Destructive actions (applying router presets, unloading models, stopping a server) always ask for confirmation first, and INI changes are backed up before anything is written.</p>
               </div></details>
             </div>
@@ -309,6 +311,7 @@ Linux:    brew install llama.cpp  (or download a release)</div></div></div>
 <script src="/js/views.js" defer></script>
 <script src="/js/views2.js" defer></script>
 <script src="/js/layout.js" defer></script>
+<script src="/js/mobile.js" defer></script>
 <script src="/js/app.js" defer></script>
 </body>
 </html>

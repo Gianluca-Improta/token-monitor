@@ -131,12 +131,23 @@
     const dots = Array.from(svgEl.querySelectorAll(".h-dot"));
     const off = labels.length > n ? labels.length - n : 0;
 
+    let hideTimer = null;
+    function clearHide() {
+      if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+    }
     function hide() {
+      clearHide();
       line.setAttribute("opacity", "0");
       dots.forEach((d) => d.setAttribute("opacity", "0"));
       tip.style.opacity = "0";
     }
+    // Touch users get a few seconds to read the readout after lifting a finger.
+    function hideSoon(ms) {
+      clearHide();
+      hideTimer = setTimeout(hide, ms == null ? 2600 : ms);
+    }
     function show(ev) {
+      clearHide();
       const rect = container.getBoundingClientRect();
       const cx = ev.clientX != null ? ev.clientX - rect.left : ev.x - rect.left;
       const ratio = Math.max(0, Math.min(1, (cx - (L / W) * rect.width) / ((pw / W) * rect.width)));
@@ -167,9 +178,14 @@
     }
     const area = svgEl.querySelector(".h-area");
     area.addEventListener("pointermove", show);
-    area.addEventListener("pointerdown", show);
-    area.addEventListener("pointerleave", hide);
-    container.addEventListener("pointerleave", hide);
+    area.addEventListener("pointerdown", (ev) => {
+      show(ev);
+      try { area.setPointerCapture(ev.pointerId); } catch (err) { /* ignore */ }
+    });
+    area.addEventListener("pointerup", (ev) => { if (ev.pointerType !== "mouse") hideSoon(); });
+    area.addEventListener("pointercancel", () => hideSoon(0));
+    area.addEventListener("pointerleave", (ev) => { if (ev.pointerType === "mouse" || ev.pointerType == null) hide(); });
+    container.addEventListener("pointerleave", (ev) => { if (ev.pointerType === "mouse" || ev.pointerType == null) hide(); });
   };
 
   /** Ring gauge HTML. opts: {value, max, color, size, text, sub, track, glow} */

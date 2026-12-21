@@ -41,9 +41,10 @@ import collectors as c  # noqa: E402
 import insight  # noqa: E402
 import launcher  # noqa: E402
 import setup as setup_mod  # noqa: E402
+import webapp  # noqa: E402
 
 APP_NAME = "Token Monitor"
-APP_VERSION = "1.2.0"
+APP_VERSION = "1.3.0"
 STATIC_DIR = APP_DIR / "static"
 IS_WIN = os.name == "nt"
 IS_MAC = sys.platform == "darwin"
@@ -58,12 +59,16 @@ def _ts_label():
 
 def host_allowed(host_header, bind_host="127.0.0.1", allow_lan=False):
     """DNS-rebinding guard: accept only loopback hosts, or private IPs / .local names on LAN mode."""
-    host = (host_header or "").split(":")[0].lower().strip("[]")
+    raw = (host_header or "").strip()
+    if raw.startswith("["):
+        host = raw[1:].split("]", 1)[0].lower()
+    else:
+        host = raw.split(":", 1)[0].lower()
     if host in ("127.0.0.1", "localhost", "::1", ""):
         return True
     if not allow_lan:
         return False
-    if host in ("0.0.0.0", "::", (bind_host or "").lower()):
+    if host in ("0.0.0.0", "::", (bind_host or "").lower().strip("[]")):
         return True
     try:
         ip = ipaddress.ip_address(host)
@@ -152,9 +157,10 @@ def _open_path(path):
 
 class Monitor:
     def __init__(self, root_url=DEFAULT_URL, router_ini=None, extra_model_dirs=None, bind_host="127.0.0.1",
-                 lan_actions=False):
+                 lan_actions=False, token=None):
         self.root_url = root_url.rstrip("/")
         self.router_ini_override = router_ini
+        self.token_digest = webapp.token_digest(token) if token else ""
         self.extra_model_dirs = list(extra_model_dirs or [])
         self.bind_host = bind_host
         self.allow_lan = bind_host not in ("127.0.0.1", "localhost", "::1")
@@ -310,7 +316,7 @@ class Monitor:
         elif self.launched:
             self.launched["running"] = True
 
-        binary = launcher.find_llama_server()
+        binary = c.cached("llama_bin", 30.0, launcher.find_llama_server)
         snap = {
             "app": {"name": APP_NAME, "version": APP_VERSION},
             "ts": now,
@@ -870,13 +876,35 @@ def make_handler(monitor: Monitor):
         def _host_ok(self):
             return host_allowed(self.headers.get("Host"), monitor.bind_host, monitor.allow_lan)
 
-        def _send_bytes(self, body: bytes, ctype="application/json", status=200, extra=None):
+        def _origin_ok(self):
+            return webapp.origin_allowed(self.headers.get("Origin"), self.headers.get("Host"),
+                                         self.headers.get("Sec-Fetch-Site"))
+
+        def _authorized(self):
+            """Optional access token: cookie (set by /?token=...), Bearer or X-Token header."""
+            if not monitor.token_digest:
+                return True
+            auth = (self.headers.get("Authorization") or "").strip()
+            if auth.lower().startswith("bearer ") and webapp.token_matches(auth[7:].strip(), monitor.token_digest):
+                return True
+            if webapp.token_matches((self.headers.get("X-Token") or "").strip(), monitor.token_digest):
+                return True
+            cookie = webapp.parse_cookies(self.headers.get("Cookie")).get("tm_token")
+            return webapp.digest_matches(cookie, monitor.token_digest)
+
+        def _send_bytes(self, body: bytes, ctype="application/json", status=200, extra=None, compress=True):
+            headers = webapp.security_headers()
+            if extra:
+                headers.update(extra)
+            if compress and len(body) > 1200 and webapp.wants_gzip(self.headers.get("Accept-Encoding")):
+                body = webapp.gzip_bytes(body)
+                headers["Content-Encoding"] = "gzip"
+                headers.setdefault("Vary", "Accept-Encoding")
             self.send_response(status)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
-            self.send_header("X-Content-Type-Options", "nosniff")
-            for k, v in (extra or {}).items():
+            for k, v in headers.items():
                 self.send_header(k, v)
             self.end_headers()
             try:
@@ -893,6 +921,8 @@ def make_handler(monitor: Monitor):
         def _read_json(self):
             ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
             length = int(self.headers.get("Content-Length") or 0)
+            if length < 0:
+                raise ValueError("invalid Content-Length")
             if length == 0:
                 return {}
             if ctype != "application/json":
@@ -915,9 +945,37 @@ def make_handler(monitor: Monitor):
             parsed = urllib.parse.urlsplit(self.path)
             path = parsed.path
             qs = urllib.parse.parse_qs(parsed.query)
+            # Optional access token: /?token=... sets a private cookie and redirects to a clean URL.
+            if monitor.token_digest and path in ("/", "/index.html"):
+                supplied = (qs.get("token") or [""])[0]
+                if supplied and webapp.token_matches(supplied, monitor.token_digest):
+                    self.send_response(303)
+                    self.send_header("Location", "/")
+                    self.send_header("Set-Cookie", "tm_token=" + monitor.token_digest +
+                                     "; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000")
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("Content-Length", "0")
+                    for k, v in webapp.security_headers().items():
+                        self.send_header(k, v)
+                    self.end_headers()
+                    return
+            if not self._authorized():
+                if path in ("/", "/index.html"):
+                    return self._send_bytes(webapp.unauthorized_html(), "text/html; charset=utf-8", 401,
+                                            {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'"})
+                return self._error("access token required", 401)
             try:
                 if path in ("/", "/index.html"):
-                    return self._static("index.html", "text/html; charset=utf-8")
+                    if webapp.wants_gzip(self.headers.get("Accept-Encoding")):
+                        gz, csp = webapp.get_bundle_gzip(STATIC_DIR)
+                        return self._send_bytes(gz, "text/html; charset=utf-8", 200,
+                                                {"Content-Security-Policy": csp,
+                                                 "Content-Encoding": "gzip",
+                                                 "Vary": "Accept-Encoding"}, compress=False)
+                    html, csp = webapp.get_bundle(STATIC_DIR)
+                    return self._send_bytes(html, "text/html; charset=utf-8", 200,
+                                            {"Content-Security-Policy": csp,
+                                             "Vary": "Accept-Encoding"}, compress=False)
                 if path == "/manifest.webmanifest":
                     return self._static("manifest.webmanifest", "application/manifest+json")
                 if path == "/sw.js":
@@ -970,7 +1028,8 @@ def make_handler(monitor: Monitor):
                                                        qs.get("ncm", [""])[0], qs.get("model", [""])[0] or None))
                 if path == "/api/help":
                     return self._json({"version": APP_VERSION, "platform": sys.platform,
-                                       "bind": monitor.bind_host, "allow_lan": monitor.allow_lan})
+                                       "bind": monitor.bind_host, "allow_lan": monitor.allow_lan,
+                                       "single_file": True, "auth_required": bool(monitor.token_digest)})
                 if path == "/api/ping":
                     return self._json({"ok": True, "version": APP_VERSION})
                 return self._error("not found", 404)
@@ -978,21 +1037,28 @@ def make_handler(monitor: Monitor):
                 return self._error(e, 500)
 
         def _static(self, rel, ctype, extra=None):
-            file = (STATIC_DIR / rel).resolve()
-            if not str(file).startswith(str(STATIC_DIR.resolve())) or not file.is_file():
+            root = STATIC_DIR.resolve()
+            try:
+                file = (root / rel).resolve()
+                file.relative_to(root)
+            except (ValueError, OSError):
+                return self._error("not found", 404)
+            if not file.is_file():
                 return self._error("not found", 404)
             body = file.read_bytes()
-            hdrs = {"Content-Length": str(len(body)), "X-Content-Type-Options": "nosniff"}
-            for k, v in (extra or {}).items():
-                hdrs[k] = v
+            headers = webapp.security_headers()
+            headers["Cache-Control"] = "no-cache"
+            if extra:
+                headers.update(extra)
+            if len(body) > 1200 and webapp.wants_gzip(self.headers.get("Accept-Encoding")):
+                body = webapp.gzip_bytes(body)
+                headers["Content-Encoding"] = "gzip"
+                headers["Vary"] = "Accept-Encoding"
             self.send_response(200)
             self.send_header("Content-Type", ctype)
-            for k, v in hdrs.items():
+            self.send_header("Content-Length", str(len(body)))
+            for k, v in headers.items():
                 self.send_header(k, v)
-            if rel != "sw.js":
-                self.send_header("Cache-Control", "no-cache")
-            else:
-                self.send_header("Cache-Control", "no-cache")
             self.end_headers()
             try:
                 self.wfile.write(body)
@@ -1003,6 +1069,10 @@ def make_handler(monitor: Monitor):
         def do_POST(self):
             if not self._host_ok():
                 return self._error("forbidden host", 403)
+            if not self._origin_ok():
+                return self._error("cross-origin request refused", 403)
+            if not self._authorized():
+                return self._error("access token required", 401)
             parsed = urllib.parse.urlsplit(self.path)
             path = parsed.path
             qs = urllib.parse.parse_qs(parsed.query)
@@ -1097,6 +1167,8 @@ def make_handler(monitor: Monitor):
             self.send_header("Content-Type", "text/event-stream; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Accel-Buffering", "no")
+            for k, v in webapp.security_headers().items():
+                self.send_header(k, v)
             self.end_headers()
             try:
                 while True:
@@ -1134,15 +1206,25 @@ def main(argv=None):
     ap.add_argument("--allow-lan-actions", action="store_true",
                     default=os.environ.get("TOKEN_MONITOR_ALLOW_LAN_ACTIONS", "").lower() in ("1", "true", "yes"),
                     help="allow other devices on the LAN to run control actions (load, unload, apply, launcher) when --host is not localhost")
+    ap.add_argument("--token", default=os.environ.get("TOKEN_MONITOR_TOKEN", ""),
+                    help="optional access token (or TOKEN_MONITOR_TOKEN env); open /?token=<value> once to set a cookie")
+    ap.add_argument("--write-single", metavar="FILE",
+                    help="write the single-file HTML app to FILE and exit (no server started)")
     ap.add_argument("--no-browser", action="store_true", help="do not open the browser on start")
     ap.add_argument("--version", action="store_true", help="print version and exit")
     args = ap.parse_args(argv)
     if args.version:
         print(f"{APP_NAME} {APP_VERSION}")
         return 0
+    if args.write_single:
+        html, csp, _ = webapp.build_single_html(STATIC_DIR)
+        out = Path(args.write_single).expanduser()
+        out.write_bytes(html)
+        print(f"Wrote {out} ({len(html):,} bytes, single file)")
+        return 0
 
     monitor = Monitor(root_url=args.url, router_ini=args.router_ini, extra_model_dirs=args.models_dir,
-                      bind_host=args.host, lan_actions=args.allow_lan_actions)
+                      bind_host=args.host, lan_actions=args.allow_lan_actions, token=args.token or None)
     httpd = ThreadingHTTPServer((args.host, args.port), make_handler(monitor))
     httpd.daemon_threads = True
     url = f"http://127.0.0.1:{args.port}"
@@ -1152,6 +1234,10 @@ def main(argv=None):
         print("LAN access enabled: open the PC's LAN IP on your phone (see Help tab for details).")
         print("Control actions from other devices are " + ("allowed (--allow-lan-actions)." if monitor.lan_actions
               else "disabled; add --allow-lan-actions to enable them."))
+        if monitor.token_digest:
+            print("Access token is ON: open http://<LAN-IP>:%d/?token=<value> once on each device." % args.port)
+    elif monitor.token_digest:
+        print("Access token is ON: open /?token=<value> once in this browser.")
     if not args.no_browser:
         try:
             threading.Timer(0.8, lambda: webbrowser.open(url)).start()

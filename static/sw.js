@@ -1,18 +1,9 @@
-/* Token Monitor service worker: caches the app shell so the UI opens instantly
-   and still loads when the local server is briefly restarting. API calls are
-   never cached: telemetry must always be live. */
-const VERSION = "tm-v1.2.0";
+/* Token Monitor service worker: caches the single-page app shell so the UI
+   opens instantly and still loads when the local server is briefly restarting.
+   API calls are never cached: telemetry must always be live. */
+const VERSION = "tm-v1.3.0";
 const SHELL = [
   "/",
-  "/index.html",
-  "/css/app.css",
-  "/js/core.js",
-  "/js/i18n.js",
-  "/js/charts.js",
-  "/js/views.js",
-  "/js/views2.js",
-  "/js/layout.js",
-  "/js/app.js",
   "/manifest.webmanifest",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
@@ -45,12 +36,12 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(
     fetch(req)
       .then((res) => {
-        if (res && res.ok && !url.pathname.startsWith("/api/")) {
+        if (res && res.ok) {
           const copy = res.clone();
           caches.open(VERSION).then((cache) => cache.put(req, copy)).catch(() => {});
         }
         return res;
       })
-      .catch(() => caches.match(req).then((hit) => hit || caches.match("/index.html")))
+      .catch(() => caches.match(req).then((hit) => hit || caches.match("/")))
   );
 });

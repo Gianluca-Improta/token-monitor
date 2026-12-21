@@ -241,7 +241,7 @@
       "Best tok/s": "最佳 tok/s", "Session uptime": "本次运行时长", "First-run setup": "首次设置",
       "Check again": "重新检查", "Install llama.cpp": "安装 llama.cpp",
       "Model for your hardware": "适合你硬件的模型", "Your AI apps": "你的 AI 应用",
-      "configured": "已配置", "found": "已找到", "not found": "未找到",
+      "configured": "已配置", "found": "已找到", "not found": "未找到", "Zoom": "缩放",
     },
     "es": {
       "Display": "Mostrar", "Mode": "Modo", "Simple": "Simple", "Advanced": "Avanzado", "Density": "Densidad",
@@ -252,7 +252,7 @@
       "Best tok/s": "Mejor tok/s", "Session uptime": "Tiempo de sesión", "First-run setup": "Configuración inicial",
       "Check again": "Comprobar de nuevo", "Install llama.cpp": "Instalar llama.cpp",
       "Model for your hardware": "Modelo para tu hardware", "Your AI apps": "Tus apps de IA",
-      "configured": "configurado", "found": "encontrado", "not found": "no encontrado",
+      "configured": "configurado", "found": "encontrado", "not found": "no encontrado", "Zoom": "Zoom",
     },
     "ja": {
       "Display": "表示", "Mode": "モード", "Simple": "シンプル", "Advanced": "詳細", "Density": "密度",
@@ -263,7 +263,7 @@
       "Best tok/s": "最高 tok/s", "Session uptime": "セッション稼働時間", "First-run setup": "初回セットアップ",
       "Check again": "再確認", "Install llama.cpp": "llama.cpp をインストール",
       "Model for your hardware": "あなたのハードウェア向けモデル", "Your AI apps": "あなたの AI アプリ",
-      "configured": "設定済み", "found": "検出", "not found": "未検出",
+      "configured": "設定済み", "found": "検出", "not found": "未検出", "Zoom": "ズーム",
     },
     "de": {
       "Display": "Anzeige", "Mode": "Modus", "Simple": "Einfach", "Advanced": "Erweitert", "Density": "Dichte",
@@ -274,7 +274,7 @@
       "Best tok/s": "Beste tok/s", "Session uptime": "Sitzungsdauer", "First-run setup": "Erste Einrichtung",
       "Check again": "Erneut prüfen", "Install llama.cpp": "llama.cpp installieren",
       "Model for your hardware": "Modell für deine Hardware", "Your AI apps": "Deine KI-Apps",
-      "configured": "konfiguriert", "found": "gefunden", "not found": "nicht gefunden",
+      "configured": "konfiguriert", "found": "gefunden", "not found": "nicht gefunden", "Zoom": "Zoom",
     },
     "fr": {
       "Display": "Affichage", "Mode": "Mode", "Simple": "Simple", "Advanced": "Avancé", "Density": "Densité",
@@ -285,7 +285,7 @@
       "Best tok/s": "Meilleur tok/s", "Session uptime": "Durée de session", "First-run setup": "Configuration initiale",
       "Check again": "Vérifier à nouveau", "Install llama.cpp": "Installer llama.cpp",
       "Model for your hardware": "Modèle pour votre matériel", "Your AI apps": "Vos applis IA",
-      "configured": "configuré", "found": "trouvé", "not found": "non trouvé",
+      "configured": "configuré", "found": "trouvé", "not found": "non trouvé", "Zoom": "Zoom",
     },
     "pt-BR": {
       "Display": "Exibição", "Mode": "Modo", "Simple": "Simples", "Advanced": "Avançado", "Density": "Densidade",
@@ -296,7 +296,7 @@
       "Best tok/s": "Melhor tok/s", "Session uptime": "Tempo da sessão", "First-run setup": "Configuração inicial",
       "Check again": "Verificar de novo", "Install llama.cpp": "Instalar llama.cpp",
       "Model for your hardware": "Modelo para seu hardware", "Your AI apps": "Seus apps de IA",
-      "configured": "configurado", "found": "encontrado", "not found": "não encontrado",
+      "configured": "configurado", "found": "encontrado", "not found": "não encontrado", "Zoom": "Zoom",
     },
     "ko": {
       "Display": "표시", "Mode": "모드", "Simple": "간단", "Advanced": "고급", "Density": "밀도",
@@ -307,7 +307,7 @@
       "Best tok/s": "최고 tok/s", "Session uptime": "세션 가동 시간", "First-run setup": "첫 실행 설정",
       "Check again": "다시 확인", "Install llama.cpp": "llama.cpp 설치",
       "Model for your hardware": "하드웨어에 맞는 모델", "Your AI apps": "내 AI 앱",
-      "configured": "구성됨", "found": "찾음", "not found": "없음",
+      "configured": "구성됨", "found": "찾음", "not found": "없음", "Zoom": "확대/축소",
     },
   };
   Object.keys(EXTRA).forEach((code) => {

@@ -6,7 +6,7 @@
   const TM = window.TM, esc = TM.esc, el = TM.el;
   const t = (x) => (TM.t ? TM.t(x) : x);
   const LAYOUT_KEY = "tm.layout.v1", TOUR_KEY = "tm.tour.v1";
-  const DEFAULTS = { mode: "advanced", density: "comfortable", width: "full", hidden: [], order: [] };
+  const DEFAULTS = { mode: "advanced", density: "comfortable", width: "full", zoom: 100, hidden: [], order: [] };
   const CARD_LABELS = {
     liveCard: "Live throughput", scoreCard: "Tuning score", statTiles: "Stat cards",
     efficiencyCard: "Efficiency", healthCard: "Stack health", chartThroughput: "Throughput chart",
@@ -28,10 +28,17 @@
     return Array.from(document.querySelectorAll("#dashGrid [data-card]")).map((c) => c.id);
   }
 
+  function applyZoom() {
+    const z = Math.max(90, Math.min(150, Number(L.zoom) || 100));
+    document.documentElement.style.zoom = z === 100 ? "" : String(z / 100);
+    document.documentElement.style.setProperty("--app-zoom", String(z / 100));
+  }
+
   function apply() {
     document.body.dataset.mode = L.mode;
     document.body.dataset.density = L.density;
     document.body.dataset.width = L.width;
+    applyZoom();
     const grid = el("dashGrid");
     if (grid) {
       const present = cardIds();
@@ -68,16 +75,18 @@
   }
   function seg(key, options) {
     return '<div class="seg">' + options.map((o) =>
-      '<button data-layout-set="' + key + '" data-value="' + o[0] + '" class="' + (L[key] === o[0] ? "active" : "") + '">' + esc(t(o[1])) + "</button>").join("") + "</div>";
+      '<button data-layout-set="' + key + '" data-value="' + o[0] + '" class="' + (String(L[key]) === String(o[0]) ? "active" : "") + '">' + esc(t(o[1])) + "</button>").join("") + "</div>";
   }
 
   function renderPanel() {
     const panel = el("layoutPanel");
     if (!panel) return;
     let html = "<h4>" + esc(t("Display")) + "</h4>";
+    html += '<div class="hint" style="margin:-4px 0 10px">' + esc(t("Swipe left or right on a phone to change tabs; pinch or zoom here.")) + "</div>";
     html += row(t("Mode"), seg("mode", [["simple", "Simple"], ["advanced", "Advanced"]]));
     html += row(t("Density"), seg("density", [["compact", "Compact"], ["comfortable", "Comfortable"], ["large", "Large"]]));
     html += row(t("Width"), seg("width", [["contained", "Contained"], ["wide", "Wide"], ["full", "Full"]]));
+    html += row(t("Zoom"), seg("zoom", [[90, "90%"], [100, "100%"], [115, "115%"], [130, "130%"], [150, "150%"]]));
     html += '<h4 style="margin-top:4px">' + esc(t("Dashboard cards")) + "</h4>";
     const ids = cardIds();
     html += ids.map((id, i) => {
@@ -103,7 +112,11 @@
       panel.classList.add("hidden");
     }
     const set = e.target.closest("[data-layout-set]");
-    if (set) { L[set.getAttribute("data-layout-set")] = set.getAttribute("data-value"); save(); apply(); return; }
+    if (set) {
+      const key = set.getAttribute("data-layout-set"), value = set.getAttribute("data-value");
+      L[key] = key === "zoom" ? Number(value) : value;
+      save(); apply(); return;
+    }
     const mv = e.target.closest("[data-layout-move]");
     if (mv) { move(mv.getAttribute("data-id"), mv.getAttribute("data-layout-move")); return; }
     const tg = e.target.closest("[data-layout-toggle]");
@@ -119,7 +132,7 @@
     { sel: "#sideNav", title: "Six tabs, one control centre",
       text: "Dashboard is live telemetry, Playground chats with the model, Tune changes settings safely, Launcher starts servers, Models manages presets, and Help explains everything." },
     { sel: "#dashGrid", title: "Your dashboard, your layout",
-      text: "The tune button in the top bar switches Simple/Advanced, changes density and width, and lets you reorder or hide every card." },
+      text: "The tune button in the top bar switches Simple/Advanced, changes density, width and zoom, and lets you reorder or hide every card. On a phone, swipe left or right to change tabs." },
     { sel: "#efficiencyCard", title: "Efficiency at a glance",
       text: "Decode and prompt speed, the GPU/CPU expert split, cache hits and session totals in one card - built for tuning, not just watching." },
     { sel: "#healthCard", title: "One honest health check",

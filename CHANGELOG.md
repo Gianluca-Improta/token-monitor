@@ -2,6 +2,32 @@
 
 All notable changes to Token Monitor are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] — 2026-12-21
+
+### Added
+- **Single-file HTML app**: the server folds `index.html`, CSS and all vanilla JS into one self-contained HTML response (no framework, no CDN, no external scripts or styles), gzip-compressed and cached in memory until a source file changes. `--write-single FILE` exports a copy.
+- **Mobile & touch**: swipe left/right between tabs on phones, touch-friendly targets (≥38–44 px), safe-area/notch padding, bottom-sheet modals and layout panel, 16 px inputs to stop iOS focus zoom, keyboard-aware chat height (`100dvh` + `visualViewport`), mobile `ENTER` hint on the chat box.
+- **Zoom**: layout panel Zoom row (90–150%, remembered per browser) in addition to native pinch zoom; charts accept touch scrub with a persistent readout and `touch-action: pan-y pinch-zoom`.
+- **Optional access token**: `--token` / `TOKEN_MONITOR_TOKEN` with HttpOnly SameSite=Strict cookie via `/?token=...`, or `Authorization: Bearer` / `X-Token` for scripts.
+- Clipboard fallback for plain-HTTP LAN addresses where the Clipboard API is unavailable.
+
+### Security
+- Hash-based `Content-Security-Policy` on the app page (`default-src 'none'`), plus `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy`, COOP/CORP headers on every response.
+- Strict same-origin check on all POSTs (`Origin` + `Sec-Fetch-Site`) on top of the existing Host guard.
+- IPv6-safe Host validation, path-traversal-safe static file resolution, negative `Content-Length` rejection.
+- Single-file page removes external CSS/JS requests; service worker shell list reduced to the app shell, manifest and icons.
+
+### Fixed
+- Zoom 130–150% on narrow phones no longer clips card buttons; the layout panel opens as a scrollable bottom sheet anchored inside the visible viewport.
+- Pinch-zoom no longer collapses the Playground chat card (keyboard detection ignores zoomed `visualViewport.scale`).
+- Swiping on the tour backdrop no longer changes tabs behind it.
+- Single-file bundle cache now hits on repeat requests and rebuilds only when a source file changes.
+- Gzip negotiation honours `q=0` refusals and explicit wildcards.
+- Clipboard fallback keeps the text in a selectable dialog when automatic copying is blocked.
+
+### Changed
+- Version 1.3.0.
+
 ## [1.2.0] — 2026-12-21
 
 ### Added

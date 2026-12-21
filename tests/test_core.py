@@ -16,6 +16,7 @@ import insight  # noqa: E402
 import launcher  # noqa: E402
 import setup as setup_mod  # noqa: E402
 import token_monitor  # noqa: E402
+import webapp  # noqa: E402
 
 
 def fake_meta(**over):
@@ -396,6 +397,192 @@ class SetupTests(unittest.TestCase):
             self.assertTrue(oc["configured"])
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
+
+
+class FrontendBundleTests(unittest.TestCase):
+    def test_single_file_has_no_external_app_code(self):
+        html, csp, _ = webapp.build_single_html(token_monitor.STATIC_DIR)
+        text = html.decode("utf-8")
+        self.assertEqual(text.count("<script src="), 0)
+        self.assertEqual(text.count('href="/css/app.css"'), 0)
+        self.assertEqual(text.count("<script>"), 1)
+        self.assertIn("mobile.js", text)
+        self.assertIn("Token Monitor layout controls", text)
+        self.assertIn(".dash-grid", text)  # CSS inlined
+
+    def test_csp_hash_matches_inline_script(self):
+        import base64
+        import hashlib
+        import re
+        html, csp, _ = webapp.build_single_html(token_monitor.STATIC_DIR)
+        text = html.decode("utf-8")
+        script = re.search(r"<script>(.*?)</script>\s*</body>", text, re.S).group(1)
+        digest = base64.b64encode(hashlib.sha256(script.encode("utf-8")).digest()).decode("ascii")
+        self.assertIn("script-src 'sha256-" + digest + "'", csp)
+        self.assertIn("default-src 'none'", csp)
+        self.assertIn("frame-ancestors 'none'", csp)
+        self.assertNotIn("script-src 'self'", csp)
+
+    def test_bundle_script_escaping(self):
+        tmp = Path(tempfile.mkdtemp(prefix="tm-bundle-"))
+        try:
+            (tmp / "css").mkdir()
+            (tmp / "js").mkdir()
+            (tmp / "index.html").write_text(
+                '<link rel="stylesheet" href="/css/app.css"><body><script src="/js/core.js" defer></script>'
+                '<script src="/js/app.js" defer></script></body>', encoding="utf-8")
+            (tmp / "css" / "app.css").write_text("body{color:red}", encoding="utf-8")
+            for name in webapp.JS_ORDER:
+                (tmp / "js" / name).write_text("var x = '</script>';", encoding="utf-8")
+            html, _, _ = webapp.build_single_html(tmp)
+            text = html.decode("utf-8")
+            self.assertNotIn("</script>';", text)
+            self.assertIn(r"<\/script>", text)
+            self.assertEqual(text.count("<script>"), 1)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+class WebSecurityHelperTests(unittest.TestCase):
+    def test_origin_rules(self):
+        self.assertTrue(webapp.origin_allowed(None, "127.0.0.1:8090"))
+        self.assertTrue(webapp.origin_allowed("http://127.0.0.1:8090", "127.0.0.1:8090", "same-origin"))
+        self.assertFalse(webapp.origin_allowed("http://evil.example", "127.0.0.1:8090"))
+        self.assertFalse(webapp.origin_allowed("null", "127.0.0.1:8090"))
+        self.assertFalse(webapp.origin_allowed("http://127.0.0.1:8090", "127.0.0.1:8090", "cross-site"))
+        self.assertFalse(webapp.origin_allowed("https://127.0.0.1:9999", "127.0.0.1:8090"))
+
+    def test_token_helpers_use_salted_hash_comparison(self):
+        digest = webapp.token_digest("s3cret")
+        self.assertNotIn("s3cret", digest)
+        self.assertTrue(webapp.token_matches("s3cret", digest))
+        self.assertFalse(webapp.token_matches("wrong", digest))
+        self.assertTrue(webapp.digest_matches(digest, digest))
+        self.assertFalse(webapp.digest_matches("", digest))
+
+    def test_security_headers(self):
+        h = webapp.security_headers("default-src 'none'")
+        self.assertEqual(h["X-Frame-Options"], "DENY")
+        self.assertEqual(h["X-Content-Type-Options"], "nosniff")
+        self.assertEqual(h["Referrer-Policy"], "no-referrer")
+        self.assertIn("camera=()", h["Permissions-Policy"])
+        self.assertEqual(h["Content-Security-Policy"], "default-src 'none'")
+
+    def test_ipv6_host_guard(self):
+        self.assertTrue(token_monitor.host_allowed("[::1]:8090", "127.0.0.1", False))
+        self.assertFalse(token_monitor.host_allowed("[fd00::1]:8090", "127.0.0.1", False))
+        self.assertTrue(token_monitor.host_allowed("[fd00::1]:8090", "0.0.0.0", True))
+
+
+class HttpIntegrationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import threading
+        import types
+        from http.server import ThreadingHTTPServer
+        cls.fake = types.SimpleNamespace(bind_host="127.0.0.1", allow_lan=False, lan_actions=False,
+                                         token_digest="", snapshot=lambda: {"ok": True})
+        cls.httpd = ThreadingHTTPServer(("127.0.0.1", 0), token_monitor.make_handler(cls.fake))
+        cls.httpd.daemon_threads = True
+        cls.port = cls.httpd.server_address[1]
+        cls.thread = threading.Thread(target=cls.httpd.serve_forever, daemon=True)
+        cls.thread.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.fake.token_digest = ""
+        cls.httpd.shutdown()
+        cls.httpd.server_close()
+
+    def request(self, method, path, headers=None, body=None):
+        import http.client
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        try:
+            conn.request(method, path, body=body, headers=headers or {})
+            res = conn.getresponse()
+            data = res.read()
+            return res.status, {k.lower(): v for k, v in res.getheaders()}, data
+        finally:
+            conn.close()
+
+    def test_root_serves_one_file_with_security_headers(self):
+        status, headers, data = self.request("GET", "/")
+        self.assertEqual(status, 200)
+        self.assertIn("text/html", headers["content-type"])
+        self.assertIn("script-src 'sha256-", headers["content-security-policy"])
+        self.assertEqual(headers["x-frame-options"], "DENY")
+        self.assertIn(b"<script>", data)
+        self.assertNotIn(b"<script src=", data)
+
+    def test_root_gzip(self):
+        import gzip
+        status, headers, data = self.request("GET", "/", {"Accept-Encoding": "gzip"})
+        self.assertEqual(status, 200)
+        self.assertEqual(headers.get("content-encoding"), "gzip")
+        plain = gzip.decompress(data)
+        self.assertIn(b"Token Monitor", plain)
+        self.assertNotIn(b"<script src=", plain)
+
+    def test_help_reports_single_file(self):
+        import json
+        status, _, data = self.request("GET", "/api/help")
+        self.assertEqual(status, 200)
+        info = json.loads(data)
+        self.assertTrue(info["single_file"])
+        self.assertFalse(info["auth_required"])
+
+    def test_gzip_bytes_roundtrip_and_cache(self):
+        import gzip
+        gz, csp = webapp.get_bundle_gzip(token_monitor.STATIC_DIR)
+        html, csp2 = webapp.get_bundle(token_monitor.STATIC_DIR)
+        html_again, _ = webapp.get_bundle(token_monitor.STATIC_DIR)
+        self.assertIs(html, html_again)  # served from cache, no rebuild
+        self.assertEqual(csp, csp2)
+        self.assertLess(len(gz), len(html))
+        self.assertEqual(gzip.decompress(gz), html)
+
+    def test_gzip_quality_negotiation(self):
+        self.assertTrue(webapp.wants_gzip("gzip, deflate, br"))
+        self.assertTrue(webapp.wants_gzip("br;q=1.0, gzip;q=0.5"))
+        self.assertTrue(webapp.wants_gzip("*;q=0.5"))
+        self.assertFalse(webapp.wants_gzip("gzip;q=0, identity"))
+        self.assertFalse(webapp.wants_gzip("gzip;q=0, *;q=1"))
+        self.assertFalse(webapp.wants_gzip("identity"))
+        self.assertFalse(webapp.wants_gzip(""))
+
+    def test_cross_origin_post_rejected(self):
+        body = b"{}"
+        hdr = {"Content-Type": "application/json", "Content-Length": str(len(body))}
+        status, _, _ = self.request("POST", "/api/ping", {**hdr, "Origin": "http://evil.example"}, body)
+        self.assertEqual(status, 403)
+        status, _, _ = self.request("POST", "/api/ping", {**hdr, "Sec-Fetch-Site": "cross-site"}, body)
+        self.assertEqual(status, 403)
+        status, _, _ = self.request("POST", "/api/ping",
+                                    {**hdr, "Origin": "http://127.0.0.1:%d" % self.port}, body)
+        self.assertEqual(status, 200)
+
+    def test_token_cookie_and_bearer(self):
+        token = "s3cret-token"
+        self.fake.token_digest = webapp.token_digest(token)
+        try:
+            status, _, _ = self.request("GET", "/")
+            self.assertEqual(status, 401)
+            status, headers, _ = self.request("GET", "/?token=wrong")
+            self.assertEqual(status, 401)
+            status, headers, _ = self.request("GET", "/?token=" + token)
+            self.assertEqual(status, 303)
+            self.assertEqual(headers["location"], "/")
+            cookie = headers["set-cookie"]
+            self.assertIn("HttpOnly", cookie)
+            self.assertIn("SameSite=Strict", cookie)
+            status, _, _ = self.request("GET", "/", {"Cookie": "tm_token=" + self.fake.token_digest})
+            self.assertEqual(status, 200)
+            status, _, _ = self.request("GET", "/api/help", {"Authorization": "Bearer " + token})
+            self.assertEqual(status, 200)
+            status, _, _ = self.request("GET", "/api/help")
+            self.assertEqual(status, 401)
+        finally:
+            self.fake.token_digest = ""
 
 
 if __name__ == "__main__":
